@@ -14,10 +14,12 @@ export default function PayPage() {
   const [product, setProduct] = useState<any>(null);
   const [loadingProduct, setLoadingProduct] = useState(true);
 
+  // 타임어택 및 성공 상태
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const [isExpired, setIsExpired] = useState(false);
-  const [isSuccess, setIsSuccess] = useState(false);
+  const [isSuccess, setIsSuccess] = useState(false); // 결제 성공 여부
 
+  // 입력 폼 상태
   const [buyerName, setBuyerName] = useState("");
   const [buyerPhone, setBuyerPhone] = useState("");
   const [address, setAddress] = useState("");
@@ -30,11 +32,14 @@ export default function PayPage() {
 
   useEffect(() => {
     fetchProductAndTimer();
+
+    // 1초마다 타이머 갱신 (성공 전까지만)
     const timerInterval = setInterval(() => {
       if (product && product.reserved_at && !isSuccess) {
         calculateTimeLeft(product.reserved_at);
       }
     }, 1000);
+
     return () => clearInterval(timerInterval);
   }, [productId, product?.reserved_at, isSuccess]);
 
@@ -44,24 +49,33 @@ export default function PayPage() {
       .select("*")
       .eq("id", productId)
       .single();
+
     if (error || !data) {
       alert("존재하지 않는 상품입니다.");
       return;
     }
+
     if (data.status === "sold_out") {
       alert("이미 판매된 상품입니다.");
       return;
     }
+
     setProduct(data);
-    if (data.reserved_at) calculateTimeLeft(data.reserved_at);
+
+    // 타이머 계산
+    if (data.reserved_at) {
+      calculateTimeLeft(data.reserved_at);
+    }
     setLoadingProduct(false);
   };
 
   const calculateTimeLeft = (reservedAtString: string) => {
     const reservedTime = new Date(reservedAtString).getTime();
     const now = new Date().getTime();
-    const limitTime = 15 * 60 * 1000;
+    const limitTime = 15 * 60 * 1000; // 15분
+
     const remaining = limitTime - (now - reservedTime);
+
     if (remaining <= 0) {
       setTimeLeft(0);
       setIsExpired(true);
@@ -112,7 +126,10 @@ export default function PayPage() {
   };
 
   const handlePayment = async () => {
-    if (isExpired) return alert("⏰ 결제 시간이 만료되었습니다.");
+    if (isExpired) {
+      alert("⏰ 결제 시간이 만료되었습니다.");
+      return;
+    }
     if (!buyerName || !buyerPhone || !address)
       return alert("배송지 정보를 모두 입력해주세요.");
     if (!isSameDepositor && !depositorName)
@@ -123,6 +140,7 @@ export default function PayPage() {
     setLoadingPayment(true);
     try {
       const finalPrice = product.price;
+
       const { error } = await supabase.from("orders").insert({
         product_name: product.name,
         buyer_name: buyerName,
@@ -133,11 +151,16 @@ export default function PayPage() {
         total_price: finalPrice,
         status: "pending",
       });
+
       if (error) throw error;
+
+      // 상품 판매 완료 처리
       await supabase
         .from("product_slots")
         .update({ status: "sold_out" })
         .eq("id", productId);
+
+      // ✅ 성공 상태로 변경 (화면 전환)
       setIsSuccess(true);
     } catch (error: any) {
       alert(`❌ 주문 실패: ${error.message}`);
@@ -153,53 +176,66 @@ export default function PayPage() {
       </div>
     );
 
+  // 🏆 결제 성공 화면 (버튼 삭제 & 깔끔한 영수증 스타일)
   if (isSuccess) {
     return (
       <div className="min-h-screen bg-white flex flex-col items-center justify-center p-6 text-center animate-in fade-in zoom-in duration-300">
-        <div className="w-24 h-24 bg-green-100 rounded-full flex items-center justify-center mb-6">
-          <Check size={50} className="text-green-600" />
+        {/* 1. 성공 아이콘 */}
+        <div className="w-24 h-24 bg-green-50 rounded-full flex items-center justify-center mb-6 shadow-sm">
+          <Check size={40} className="text-green-600" />
         </div>
+
+        {/* 2. 완료 메시지 */}
         <h1 className="text-2xl font-bold text-gray-900 mb-2">
           주문이 완료되었습니다!
         </h1>
-        <p className="text-gray-500 mb-8">
+        <p className="text-gray-500 mb-8 leading-relaxed">
           입금 확인 후 배송이 시작됩니다.
           <br />
           이용해 주셔서 감사합니다.
         </p>
-        <div className="bg-gray-50 p-6 rounded-2xl w-full max-w-sm mb-8 text-left border border-gray-100">
-          <div className="flex justify-between mb-2">
-            <span className="text-gray-500">상품명</span>
-            <span className="font-bold">{product.name}</span>
+
+        {/* 3. 주문 정보 카드 (영수증 느낌) */}
+        <div className="bg-gray-50 p-6 rounded-2xl w-full max-w-sm mb-10 text-left border border-gray-100 shadow-sm">
+          <div className="flex justify-between mb-3 border-b border-gray-200 pb-3">
+            <span className="text-gray-500 font-medium">상품명</span>
+            <span className="font-bold text-gray-900 text-right">
+              {product.name}
+            </span>
           </div>
-          <div className="flex justify-between mb-2">
-            <span className="text-gray-500">사이즈</span>
-            <span className="font-bold">{product.size || "-"}</span>
+          <div className="flex justify-between mb-3">
+            <span className="text-gray-500 font-medium">사이즈</span>
+            <span className="font-bold text-gray-900">
+              {product.size || "-"}
+            </span>
           </div>
-          <div className="flex justify-between mb-2">
-            <span className="text-gray-500">입금액</span>
-            <span className="font-bold text-blue-600">
+          <div className="flex justify-between mb-3">
+            <span className="text-gray-500 font-medium">입금액</span>
+            <span className="font-bold text-blue-600 text-lg">
               {product.price.toLocaleString()}원
             </span>
           </div>
-          <div className="flex justify-between">
-            <span className="text-gray-500">계좌</span>
-            <span className="font-bold">국민 123-456-7890</span>
+          <div className="flex justify-between items-center bg-white p-3 rounded-xl border border-gray-200 mt-2">
+            <span className="text-xs text-gray-500 font-bold">입금계좌</span>
+            <span className="font-bold text-gray-800 text-sm">
+              국민 123-456-7890
+            </span>
           </div>
         </div>
-        <button
-          onClick={() => window.close()}
-          className="px-8 py-3 bg-gray-900 text-white rounded-xl font-bold w-full max-w-sm mb-3"
-        >
-          창 닫기
-        </button>
-        <p className="text-xs text-gray-400">
-          * 모바일 앱에서는 상단의 X 버튼을 눌러주세요.
-        </p>
+
+        {/* 4. 하단 안내 문구 (버튼 없음) */}
+        <div className="text-gray-400 text-sm">
+          <p>주문 내역이 안전하게 접수되었습니다.</p>
+          <p className="mt-1">
+            화면 상단의 <span className="font-bold text-gray-600">✕ 닫기</span>{" "}
+            버튼을 눌러주세요.
+          </p>
+        </div>
       </div>
     );
   }
 
+  // 만료 화면
   if (isExpired) {
     return (
       <div className="min-h-screen bg-gray-100 flex flex-col items-center justify-center p-6 text-center">
@@ -220,6 +256,7 @@ export default function PayPage() {
 
   return (
     <div className="min-h-screen bg-gray-50 font-sans pb-24 text-gray-900">
+      {/* 타임어택 상단 바 */}
       <div className="bg-red-600 text-white px-4 py-3 sticky top-0 z-50 flex justify-between items-center shadow-md animate-pulse">
         <div className="flex items-center gap-2 font-bold text-sm">
           <Clock size={18} /> 입금 대기중
@@ -229,7 +266,37 @@ export default function PayPage() {
         </div>
       </div>
 
+      <header className="bg-white border-b border-gray-200 px-4 h-14 flex items-center">
+        <h1 className="font-bold text-lg text-black flex-1 text-center">
+          주문/결제
+        </h1>
+      </header>
+
+      {/* 주소 검색 팝업 */}
+      {isAddressOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div className="bg-white w-full max-w-md rounded-xl overflow-hidden shadow-2xl relative">
+            <div className="flex justify-between items-center p-4 border-b">
+              <h3 className="font-bold text-lg">주소 검색</h3>
+              <button
+                onClick={() => setIsAddressOpen(false)}
+                className="p-2 text-gray-500 hover:text-black"
+              >
+                닫기
+              </button>
+            </div>
+            <div className="h-[400px]">
+              <DaumPostcodeEmbed
+                onComplete={handleCompleteAddress}
+                style={{ height: "100%" }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="max-w-lg mx-auto pt-6 px-4">
+        {/* 상품 정보 */}
         <section className="bg-white p-5 mb-3 rounded-2xl shadow-sm border border-gray-100">
           <h2 className="font-bold text-black mb-4 text-lg">주문 상품</h2>
           <div className="flex gap-4">
@@ -249,6 +316,7 @@ export default function PayPage() {
               <p className="text-black font-semibold line-clamp-1">
                 {product.name}
               </p>
+              {/* 사이즈 표시 */}
               <p className="text-sm text-gray-500 mt-1">
                 사이즈:{" "}
                 <span className="font-bold text-gray-800">
@@ -262,6 +330,7 @@ export default function PayPage() {
           </div>
         </section>
 
+        {/* 배송지 정보 */}
         <section className="bg-white p-5 mb-3 rounded-2xl shadow-sm border border-gray-100">
           <h2 className="font-bold text-black mb-4 text-lg">배송지 정보</h2>
           <div className="space-y-4">
@@ -278,7 +347,7 @@ export default function PayPage() {
               />
             </div>
 
-            {/* 👇 여기가 수정된 전화번호 입력란 */}
+            {/* 전화번호 (자동 하이픈 적용) */}
             <div>
               <label className="block text-sm font-bold text-gray-700 mb-1.5">
                 연락처
@@ -324,29 +393,7 @@ export default function PayPage() {
           </div>
         </section>
 
-        {/* 주소 검색창 */}
-        {isAddressOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-            <div className="bg-white w-full max-w-md rounded-xl overflow-hidden shadow-2xl relative">
-              <div className="flex justify-between items-center p-4 border-b">
-                <h3 className="font-bold text-lg">주소 검색</h3>
-                <button
-                  onClick={() => setIsAddressOpen(false)}
-                  className="p-2 text-gray-500 hover:text-black"
-                >
-                  닫기
-                </button>
-              </div>
-              <div className="h-[400px]">
-                <DaumPostcodeEmbed
-                  onComplete={handleCompleteAddress}
-                  style={{ height: "100%" }}
-                />
-              </div>
-            </div>
-          </div>
-        )}
-
+        {/* 결제 정보 */}
         <section className="bg-white p-5 mb-3 rounded-2xl shadow-sm border border-gray-100">
           <h2 className="font-bold text-black mb-4 text-lg">결제 정보</h2>
           <div className="p-5 bg-blue-50 rounded-xl border border-blue-100 mb-5">
@@ -381,6 +428,7 @@ export default function PayPage() {
           )}
         </section>
 
+        {/* 동의 및 버튼 */}
         <section className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 mb-20">
           <div
             onClick={() => setAgreed(!agreed)}
