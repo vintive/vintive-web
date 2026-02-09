@@ -31,13 +31,14 @@ export default function AdminPage() {
   const [activeTab, setActiveTab] = useState<
     "dashboard" | "register" | "orders" | "settings"
   >("dashboard");
+  const [courierType, setCourierType] = useState<
+    "CJ" | "POST" | "ROSEN" | "LOTTE" | "HANJIN" | "GENERAL"
+  >("CJ");
 
-  // 데이터 상태
   const [products, setProducts] = useState<any[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // 상품 등록 폼
   const [form, setForm] = useState({
     slot_number: "",
     name: "",
@@ -63,62 +64,32 @@ export default function AdminPage() {
       return;
     }
     setUser(user);
-    fetchProfile(user.id);
+    const { data: prof } = await supabase
+      .from("profiles")
+      .select("*")
+      .eq("id", user.id)
+      .single();
+    if (prof) setProfile(prof);
     fetchData(user.id);
   };
 
-  const fetchProfile = async (userId: string) => {
-    const { data } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("id", userId)
-      .single();
-    if (data) setProfile(data);
-  };
-
-  const fetchData = async (userId: string) => {
+  const fetchData = async (uid: string) => {
     setLoading(true);
-    const { data: pData } = await supabase
+    const { data: p } = await supabase
       .from("product_slots")
       .select("*")
-      .eq("owner_id", userId)
+      .eq("owner_id", uid)
       .order("slot_number", { ascending: true });
-    const { data: oData } = await supabase
+    const { data: o } = await supabase
       .from("orders")
       .select("*")
-      .eq("owner_id", userId)
+      .eq("owner_id", uid)
       .order("created_at", { ascending: false });
-    if (pData) setProducts(pData);
-    if (oData) setOrders(oData);
+    if (p) setProducts(p);
+    if (o) setOrders(o);
     setLoading(false);
   };
 
-  // 봇 상태 제어 함수
-  const toggleBot = async () => {
-    const newStatus = profile.bot_status === "RUNNING" ? "STOPPED" : "RUNNING";
-    const { error } = await supabase
-      .from("profiles")
-      .update({ bot_status: newStatus })
-      .eq("id", user.id);
-    if (!error) setProfile({ ...profile, bot_status: newStatus });
-  };
-
-  const handleProfileUpdate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const { error } = await supabase
-      .from("profiles")
-      .update({
-        shop_name: profile.shop_name,
-        instagram_id: profile.instagram_id,
-        bank_name: profile.bank_name,
-        bank_account: profile.bank_account,
-        account_holder: profile.account_holder,
-      })
-      .eq("id", user.id);
-    if (!error) alert("설정이 저장되었습니다!");
-  };
-
-  // --- 상품 등록 관련 로직 (기존과 동일하지만 owner_id 추가됨) ---
   const fetchNextSlotNumber = async () => {
     const { data } = await supabase
       .from("product_slots")
@@ -134,25 +105,31 @@ export default function AdminPage() {
     if (activeTab === "register" && user) fetchNextSlotNumber();
   }, [activeTab]);
 
+  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setImageFile(file);
+      setPreviewUrl(URL.createObjectURL(file));
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setUploading(true);
     try {
       let imageUrl = null;
       if (imageFile) {
-        const fileExt = imageFile.name.split(".").pop();
-        const fileName = `${user.id}/${Date.now()}.${fileExt}`;
-        const { error: uploadError } = await supabase.storage
+        const fileName = `${user.id}/${Date.now()}`;
+        const { error: upErr } = await supabase.storage
           .from("product-images")
           .upload(fileName, imageFile);
-        if (uploadError) throw uploadError;
-        const { data } = supabase.storage
+        if (upErr) throw upErr;
+        imageUrl = supabase.storage
           .from("product-images")
-          .getPublicUrl(fileName);
-        imageUrl = data.publicUrl;
+          .getPublicUrl(fileName).data.publicUrl;
       }
       const { error } = await supabase.from("product_slots").insert({
-        owner_id: user.id, // 👈 주인 도장 쾅!
+        owner_id: user.id,
         slot_number: Number(form.slot_number),
         name: form.name,
         size: form.size,
@@ -163,19 +140,34 @@ export default function AdminPage() {
         image_url: imageUrl,
       });
       if (error) throw error;
-      alert("상품 등록 완료!");
-      setActiveTab("dashboard");
+      alert("등록 완료!");
+      setForm({
+        slot_number: "",
+        name: "",
+        size: "",
+        price: "",
+        stock_qty: "1",
+        description: "",
+      });
+      setImageFile(null);
+      setPreviewUrl(null);
       fetchData(user.id);
-    } catch (error: any) {
-      alert(error.message);
+      setActiveTab("dashboard");
+    } catch (e: any) {
+      alert(e.message);
     } finally {
       setUploading(false);
     }
   };
 
-  const handleLogout = async () => {
-    await supabase.auth.signOut();
-    router.push("/login");
+  const downloadExcel = () => {
+    const worksheet = XLSX.utils.json_to_sheet(orders);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "주문내역");
+    XLSX.writeFile(
+      workbook,
+      `주문내역_${new Date().toLocaleDateString()}.xlsx`,
+    );
   };
 
   if (loading || !profile)
@@ -186,111 +178,109 @@ export default function AdminPage() {
     );
 
   return (
-    <div className="flex min-h-screen bg-slate-50 dark:bg-slate-900">
-      {/* 사이드바 */}
-      <aside className="w-64 bg-white dark:bg-slate-800 border-r border-slate-200 fixed h-full p-6 flex flex-col">
-        <h1 className="text-2xl font-bold text-blue-600 mb-8">Vintive.</h1>
-        <nav className="flex-1 space-y-2">
+    <div className="flex min-h-screen bg-slate-50 text-slate-900">
+      <aside className="w-64 bg-white border-r border-slate-200 fixed h-full p-6 flex flex-col shadow-sm">
+        <h1 className="text-2xl font-black text-blue-600 mb-10 tracking-tighter">
+          Vintive.
+        </h1>
+        <nav className="flex-1 space-y-2 font-bold text-slate-900">
           <button
             onClick={() => setActiveTab("dashboard")}
-            className={`w-full flex items-center gap-3 p-3 rounded-xl ${activeTab === "dashboard" ? "bg-blue-50 text-blue-600" : "text-slate-500"}`}
+            className={`w-full flex items-center gap-3 p-3 rounded-xl ${activeTab === "dashboard" ? "bg-blue-600 text-white" : "hover:bg-slate-100"}`}
           >
             <LayoutDashboard size={20} /> 대시보드
           </button>
           <button
             onClick={() => setActiveTab("orders")}
-            className={`w-full flex items-center gap-3 p-3 rounded-xl ${activeTab === "orders" ? "bg-blue-50 text-blue-600" : "text-slate-500"}`}
+            className={`w-full flex items-center gap-3 p-3 rounded-xl ${activeTab === "orders" ? "bg-blue-600 text-white" : "hover:bg-slate-100"}`}
           >
             <Truck size={20} /> 주문 관리
           </button>
           <button
             onClick={() => setActiveTab("register")}
-            className={`w-full flex items-center gap-3 p-3 rounded-xl ${activeTab === "register" ? "bg-blue-50 text-blue-600" : "text-slate-500"}`}
+            className={`w-full flex items-center gap-3 p-3 rounded-xl ${activeTab === "register" ? "bg-blue-600 text-white" : "hover:bg-slate-100"}`}
           >
             <PackagePlus size={20} /> 상품 등록
           </button>
           <button
             onClick={() => setActiveTab("settings")}
-            className={`w-full flex items-center gap-3 p-3 rounded-xl ${activeTab === "settings" ? "bg-blue-50 text-blue-600" : "text-slate-500"}`}
+            className={`w-full flex items-center gap-3 p-3 rounded-xl ${activeTab === "settings" ? "bg-blue-600 text-white" : "hover:bg-slate-100"}`}
           >
-            <Settings size={20} /> 내 가게 설정
+            <Settings size={20} /> 가게 설정
           </button>
         </nav>
-
-        {/* 🤖 봇 리모컨 (사이드바 하단) */}
-        <div
-          className={`p-4 rounded-2xl mb-4 border ${profile.bot_status === "RUNNING" ? "bg-green-50 border-green-200" : "bg-slate-100 border-slate-200"}`}
-        >
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-bold text-slate-500">
-              인스타 봇 상태
-            </span>
-            <span
-              className={`w-2 h-2 rounded-full ${profile.bot_status === "RUNNING" ? "bg-green-500 animate-pulse" : "bg-slate-400"}`}
-            ></span>
+        <div className="mt-auto p-4 bg-slate-50 rounded-2xl border border-slate-200 text-center">
+          <div
+            className={`mb-2 py-1 px-3 rounded-full inline-block text-[10px] font-black ${profile.bot_status === "RUNNING" ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}`}
+          >
+            {profile.bot_status}
           </div>
           <button
-            onClick={toggleBot}
-            className={`w-full py-2 rounded-lg font-bold text-sm flex items-center justify-center gap-2 ${profile.bot_status === "RUNNING" ? "bg-white text-red-500 shadow-sm" : "bg-blue-600 text-white"}`}
+            onClick={async () => {
+              const ns =
+                profile.bot_status === "RUNNING" ? "STOPPED" : "RUNNING";
+              await supabase
+                .from("profiles")
+                .update({ bot_status: ns })
+                .eq("id", user.id);
+              setProfile({ ...profile, bot_status: ns });
+            }}
+            className="w-full py-2 bg-slate-900 text-white rounded-lg font-black text-xs"
           >
-            {profile.bot_status === "RUNNING" ? (
-              <>
-                <PowerOff size={14} /> 봇 중지
-              </>
-            ) : (
-              <>
-                <Power size={14} /> 봇 가동
-              </>
-            )}
+            {profile.bot_status === "RUNNING" ? "봇 정지" : "봇 시작"}
           </button>
         </div>
-
-        <button
-          onClick={handleLogout}
-          className="text-sm text-slate-400 hover:text-red-500 underline"
-        >
-          로그아웃
-        </button>
       </aside>
 
-      <main className="flex-1 ml-64 p-8">
-        {/* 1. 대시보드 (내 상품만 출력) */}
+      <main className="flex-1 ml-64 p-10">
         {activeTab === "dashboard" && (
-          <div className="space-y-6">
-            <div className="flex justify-between items-end">
-              <div>
-                <h2 className="text-2xl font-bold">
-                  {profile.shop_name || "내 가게"}
-                </h2>
-                <p className="text-slate-400 text-sm">
-                  연결된 계정: @{profile.instagram_id || "미설정"}
-                </p>
-              </div>
+          <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
+            <div className="mb-8">
+              <h2 className="text-3xl font-black text-slate-900">
+                {profile.shop_name}
+              </h2>
+              <p className="text-slate-500 font-bold">
+                @{profile.instagram_id}
+              </p>
             </div>
-            {/* 상품 목록 테이블... (기존 로직 유지) */}
-            <div className="bg-white rounded-2xl shadow-sm overflow-hidden border">
+            <div className="bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden text-slate-900 font-bold">
               <table className="w-full text-left">
                 <thead className="bg-slate-50 border-b">
-                  <tr className="text-slate-500 text-sm font-medium">
-                    <th className="p-4">번호</th>
-                    <th className="p-4">상품명</th>
-                    <th className="p-4">사이즈</th>
-                    <th className="p-4">가격</th>
-                    <th className="p-4">관리</th>
+                  <tr className="text-xs font-black uppercase">
+                    <th className="p-5">상품</th>
+                    <th className="p-5">가격</th>
+                    <th className="p-5">상태</th>
+                    <th className="p-5 text-right">제어</th>
                   </tr>
                 </thead>
                 <tbody>
                   {products.map((p) => (
                     <tr key={p.id} className="border-b hover:bg-slate-50">
-                      <td className="p-4 font-bold">No.{p.slot_number}</td>
-                      <td className="p-4">{p.name}</td>
-                      <td className="p-4">{p.size}</td>
-                      <td className="p-4">{p.price.toLocaleString()}원</td>
-                      <td className="p-4">
-                        <button
-                          onClick={() => alert("링크 복사 완료!")}
-                          className="px-3 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg"
+                      <td className="p-5 flex items-center gap-4">
+                        <div className="w-12 h-12 rounded-xl bg-slate-100 overflow-hidden">
+                          {p.image_url && (
+                            <img
+                              src={p.image_url}
+                              className="w-full h-full object-cover"
+                            />
+                          )}
+                        </div>
+                        <span>
+                          No.{p.slot_number} {p.name}
+                        </span>
+                      </td>
+                      <td className="p-5 font-black text-blue-600">
+                        {p.price.toLocaleString()}원
+                      </td>
+                      <td className="p-5">
+                        <span
+                          className={`px-2 py-1 rounded-md text-[10px] font-black ${p.status === "active" ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}`}
                         >
+                          {p.status}
+                        </span>
+                      </td>
+                      <td className="p-5 text-right">
+                        <button className="px-4 py-2 bg-slate-900 text-white rounded-xl text-xs font-black">
                           START
                         </button>
                       </td>
@@ -302,116 +292,30 @@ export default function AdminPage() {
           </div>
         )}
 
-        {/* 2. 내 가게 설정 (SaaS의 핵심) */}
-        {activeTab === "settings" && (
-          <div className="max-w-xl mx-auto space-y-6">
-            <div className="bg-white p-8 rounded-3xl shadow-lg border border-slate-100">
-              <h2 className="text-xl font-bold mb-6 flex items-center gap-2">
-                <Settings className="text-blue-600" /> 내 가게 정보 설정
-              </h2>
-              <form onSubmit={handleProfileUpdate} className="space-y-4">
-                <div>
-                  <label className="block text-sm font-bold mb-1">상호명</label>
-                  <input
-                    type="text"
-                    className="w-full p-3 border rounded-xl"
-                    value={profile.shop_name || ""}
-                    onChange={(e) =>
-                      setProfile({ ...profile, shop_name: e.target.value })
-                    }
-                    placeholder="예: 빈티브 빈티지"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-bold mb-1">
-                    인스타그램 ID
-                  </label>
-                  <input
-                    type="text"
-                    className="w-full p-3 border rounded-xl"
-                    value={profile.instagram_id || ""}
-                    onChange={(e) =>
-                      setProfile({ ...profile, instagram_id: e.target.value })
-                    }
-                    placeholder="예: vintive_official"
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-bold mb-1">
-                      은행명
-                    </label>
-                    <input
-                      type="text"
-                      className="w-full p-3 border rounded-xl"
-                      value={profile.bank_name || ""}
-                      onChange={(e) =>
-                        setProfile({ ...profile, bank_name: e.target.value })
-                      }
-                      placeholder="국민은행"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-bold mb-1">
-                      예금주
-                    </label>
-                    <input
-                      type="text"
-                      className="w-full p-3 border rounded-xl"
-                      value={profile.account_holder || ""}
-                      onChange={(e) =>
-                        setProfile({
-                          ...profile,
-                          account_holder: e.target.value,
-                        })
-                      }
-                      placeholder="홍길동"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-sm font-bold mb-1">
-                    계좌번호
-                  </label>
-                  <input
-                    type="text"
-                    className="w-full p-3 border rounded-xl"
-                    value={profile.bank_account || ""}
-                    onChange={(e) =>
-                      setProfile({ ...profile, bank_account: e.target.value })
-                    }
-                    placeholder="000-0000-0000"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  className="w-full py-4 bg-blue-600 text-white rounded-xl font-bold shadow-lg"
-                >
-                  설정 저장하기
-                </button>
-              </form>
-            </div>
-          </div>
-        )}
-
-        {/* 3. 상품 등록 탭 (owner_id 필드 자동 포함됨) */}
         {activeTab === "register" && (
-          <div className="max-w-2xl mx-auto bg-white p-8 rounded-3xl border shadow-sm">
-            <h2 className="text-2xl font-bold mb-6">상품 등록</h2>
-            <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="max-w-2xl mx-auto bg-white p-10 rounded-[40px] shadow-xl border border-slate-100 animate-in zoom-in-95">
+            <h2 className="text-2xl font-black text-slate-900 mb-8">
+              상품 등록
+            </h2>
+            <form
+              onSubmit={handleSubmit}
+              className="space-y-6 text-slate-900 font-bold"
+            >
               <div className="flex gap-4">
                 <div className="w-1/4">
-                  <label className="text-sm font-bold">No.</label>
+                  <label className="block text-xs font-black mb-2">번호</label>
                   <input
-                    className="w-full p-3 bg-slate-100 rounded-xl"
+                    className="w-full p-4 bg-slate-50 rounded-2xl border-none font-black text-slate-400"
                     value={form.slot_number}
                     readOnly
                   />
                 </div>
                 <div className="w-3/4">
-                  <label className="text-sm font-bold">상품명</label>
+                  <label className="block text-xs font-black mb-2">
+                    상품명
+                  </label>
                   <input
-                    className="w-full p-3 border rounded-xl"
+                    className="w-full p-4 border-2 border-slate-50 rounded-2xl focus:border-blue-500 outline-none"
                     value={form.name}
                     onChange={(e) => setForm({ ...form, name: e.target.value })}
                     required
@@ -420,18 +324,20 @@ export default function AdminPage() {
               </div>
               <div className="flex gap-4">
                 <div className="w-1/2">
-                  <label className="text-sm font-bold">사이즈</label>
+                  <label className="block text-xs font-black mb-2">
+                    사이즈
+                  </label>
                   <input
-                    className="w-full p-3 border rounded-xl"
+                    className="w-full p-4 border-2 border-slate-50 rounded-2xl"
                     value={form.size}
                     onChange={(e) => setForm({ ...form, size: e.target.value })}
                   />
                 </div>
                 <div className="w-1/2">
-                  <label className="text-sm font-bold">가격</label>
+                  <label className="block text-xs font-black mb-2">가격</label>
                   <input
                     type="number"
-                    className="w-full p-3 border rounded-xl"
+                    className="w-full p-4 border-2 border-slate-50 rounded-2xl font-black"
                     value={form.price}
                     onChange={(e) =>
                       setForm({ ...form, price: e.target.value })
@@ -440,8 +346,31 @@ export default function AdminPage() {
                   />
                 </div>
               </div>
-              <button className="w-full py-4 bg-blue-600 text-white rounded-xl font-bold">
-                등록하기
+              <div>
+                <label className="block text-xs font-black mb-2">이미지</label>
+                <label className="flex flex-col items-center justify-center w-full h-48 border-4 border-dashed border-slate-100 rounded-[30px] cursor-pointer hover:bg-slate-50">
+                  {previewUrl ? (
+                    <img
+                      src={previewUrl}
+                      className="h-full w-full object-cover rounded-[26px]"
+                    />
+                  ) : (
+                    <ImageIcon className="text-slate-300" size={40} />
+                  )}
+                  <input
+                    type="file"
+                    className="hidden"
+                    accept="image/*"
+                    onChange={handleImageChange}
+                  />
+                </label>
+              </div>
+              <button
+                type="submit"
+                disabled={uploading}
+                className="w-full py-5 bg-blue-600 text-white rounded-3xl font-black shadow-lg hover:bg-blue-700 transition"
+              >
+                {uploading ? "저장 중..." : "등록 완료"}
               </button>
             </form>
           </div>
