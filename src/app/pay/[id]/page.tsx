@@ -3,7 +3,13 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
 import { useRouter, useParams } from "next/navigation";
-import { Loader2, Clock, CheckSquare, Square } from "lucide-react";
+import {
+  Loader2,
+  Clock,
+  CheckSquare,
+  Square,
+  CheckCircle2,
+} from "lucide-react";
 
 declare global {
   interface Window {
@@ -23,6 +29,9 @@ export default function PaymentPage() {
   const [timeLeft, setTimeLeft] = useState<string>("15:00");
   const [isExpired, setIsExpired] = useState(false);
 
+  // ✅ 결제 성공 상태 (화면 전환용)
+  const [isSuccess, setIsSuccess] = useState(false);
+
   // 입력 폼 상태
   const [buyerName, setBuyerName] = useState("");
   const [buyerPhone, setBuyerPhone] = useState("");
@@ -30,15 +39,17 @@ export default function PaymentPage() {
   const [zonecode, setZonecode] = useState("");
   const [detailAddress, setDetailAddress] = useState("");
 
-  // ✅ 체크박스 상태 (기본값: 체크 안됨)
+  // ✅ 체크박스 상태 (기본값: 해제)
   const [isAgreed, setIsAgreed] = useState(false);
 
   useEffect(() => {
+    // 부트페이 스크립트
     const bootpayScript = document.createElement("script");
     bootpayScript.src = "https://js.bootpay.co.kr/bootpay-4.3.4.min.js";
     bootpayScript.async = true;
     document.body.appendChild(bootpayScript);
 
+    // 다음 주소 검색 스크립트
     const daumScript = document.createElement("script");
     daumScript.src =
       "//t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js";
@@ -48,8 +59,9 @@ export default function PaymentPage() {
     fetchProduct();
   }, []);
 
+  // ⏰ 타이머 로직
   useEffect(() => {
-    if (!product || !product.reserved_at) return;
+    if (!product || !product.reserved_at || isSuccess) return;
 
     const timer = setInterval(() => {
       const reservedTime = new Date(product.reserved_at).getTime();
@@ -71,7 +83,7 @@ export default function PaymentPage() {
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [product]);
+  }, [product, isSuccess]);
 
   const fetchProduct = async () => {
     const productId = Array.isArray(params.id) ? params.id[0] : params.id;
@@ -98,7 +110,7 @@ export default function PaymentPage() {
     setLoading(false);
   };
 
-  // 📞 연락처 자동 포맷팅 함수 (복구됨!)
+  // 📞 연락처 자동 포맷팅 (숫자만 + 하이픈)
   const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value.replace(/[^0-9]/g, ""); // 숫자만 남기기
     let formatted = raw;
@@ -111,6 +123,8 @@ export default function PaymentPage() {
   };
 
   const handleAddressSearch = () => {
+    if (!window.daum || !window.daum.Postcode)
+      return alert("주소 검색 서비스를 불러오는 중입니다.");
     new window.daum.Postcode({
       oncomplete: function (data: any) {
         setAddress(data.address);
@@ -120,10 +134,12 @@ export default function PaymentPage() {
   };
 
   const handlePayment = async () => {
+    if (!window.Bootpay)
+      return alert("결제 시스템을 로딩 중입니다. 잠시만 기다려주세요.");
     if (!buyerName || !buyerPhone || !address || !detailAddress)
       return alert("배송 정보를 모두 입력해주세요.");
 
-    // ✅ 체크박스 필수 확인 로직
+    // ✅ 체크박스 필수 확인
     if (!isAgreed) {
       alert("안내사항을 확인 후 체크 부탁드립니다.");
       return;
@@ -147,7 +163,9 @@ export default function PaymentPage() {
         extra: { open_type: "iframe", card_quota: "0,2,3", escrow: false },
       });
 
+      // ✅ 결제 완료 시 로직 (DB저장 -> 성공화면 전환)
       if (response.event === "done") {
+        setLoading(true);
         await supabase.from("orders").insert({
           product_id: product.id,
           owner_id: product.owner_id,
@@ -163,10 +181,13 @@ export default function PaymentPage() {
           .from("product_slots")
           .update({ status: "sold_out" })
           .eq("id", product.id);
-        alert("결제가 완료되었습니다!");
+
+        setLoading(false);
+        setIsSuccess(true); // 성공 화면으로 전환
       }
     } catch (e: any) {
       console.log(e.message);
+      setLoading(false);
     }
   };
 
@@ -177,6 +198,45 @@ export default function PaymentPage() {
       </div>
     );
 
+  // 🎉 [결제 완료 화면]
+  if (isSuccess) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 font-sans">
+        <div className="max-w-md w-full bg-white rounded-[32px] shadow-xl p-10 text-center animate-in zoom-in-95">
+          <div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
+            <CheckCircle2 className="text-green-600 w-10 h-10" />
+          </div>
+          <h1 className="text-2xl font-black text-slate-900 mb-2">
+            주문이 접수되었습니다.
+          </h1>
+          {/* 문구 수정: 빈티브을 -> 빈티브를 */}
+          <p className="text-slate-500 font-bold mb-8">
+            꼼꼼히 포장해서 빠르게 보내드릴게요!
+          </p>
+
+          <div className="bg-slate-50 rounded-2xl p-6 mb-8 text-left border border-slate-100">
+            <p className="text-xs font-bold text-slate-400 mb-1">주문 상품</p>
+            <p className="text-lg font-black text-slate-900 mb-4">
+              {product.name}
+            </p>
+            <p className="text-xs font-bold text-slate-400 mb-1">결제 금액</p>
+            <p className="text-lg font-black text-blue-600">
+              {product.price.toLocaleString()}원
+            </p>
+          </div>
+
+          <button
+            onClick={() => router.replace("/")} // 필요시 '/admin' 등으로 변경 가능
+            className="w-full py-5 bg-slate-900 text-white rounded-2xl font-black text-lg hover:bg-black transition-all"
+          >
+            확인
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // 💳 [결제 입력 화면]
   return (
     <div className="min-h-screen bg-slate-50 font-sans">
       {/* 🔴 상단 빨간색 타임어택 바 */}
@@ -220,9 +280,9 @@ export default function PaymentPage() {
             value={buyerName}
             onChange={(e) => setBuyerName(e.target.value)}
           />
-          {/* 📞 연락처 입력 (자동 포맷팅 적용됨) */}
+          {/* 📞 연락처: 숫자만 입력 + 자동 하이픈 */}
           <input
-            placeholder="연락처 (010-0000-0000)"
+            placeholder="연락처"
             className="w-full p-4 bg-white border border-slate-200 rounded-xl font-bold text-slate-900 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all placeholder:text-slate-300"
             value={buyerPhone}
             onChange={handlePhoneChange}
@@ -251,7 +311,7 @@ export default function PaymentPage() {
           />
         </div>
 
-        {/* 3. 입금 계좌 정보 (파란색 박스) */}
+        {/* 3. 입금 계좌 정보 */}
         {profile && (
           <div className="bg-[#EBF5FF] p-6 rounded-2xl border border-blue-100 mb-6 text-center">
             <p className="text-xs font-bold text-blue-500 mb-2">입금 계좌</p>
@@ -265,7 +325,7 @@ export default function PaymentPage() {
           </div>
         )}
 
-        {/* 4. 수정된 체크박스 영역 (크게, 왼쪽 정렬) */}
+        {/* 4. 체크박스: 왼쪽 정렬 + 크게 + 필수 */}
         <div
           className="flex items-start gap-3 mb-8 cursor-pointer group"
           onClick={() => setIsAgreed(!isAgreed)}
