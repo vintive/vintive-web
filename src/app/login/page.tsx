@@ -61,7 +61,9 @@ export default function LoginPage() {
     const { error } = await supabase.auth.signInWithOAuth({
       provider: provider,
       options: {
-        redirectTo: `${window.location.origin}/admin`,
+        redirectTo: process.env.NEXT_PUBLIC_VERCEL_URL
+          ? `https://${process.env.NEXT_PUBLIC_VERCEL_URL}/admin`
+          : `${window.location.origin}/admin`,
       },
     });
     if (error) alert("소셜 로그인 오류: " + error.message);
