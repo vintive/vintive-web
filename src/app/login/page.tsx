@@ -56,18 +56,19 @@ export default function LoginPage() {
     }
   };
 
-  // ✅ 소셜 로그인 핸들러 (구글 전용)
-  const handleSocialLogin = async () => {
+  // ✅ 소셜 로그인 핸들러 (구글 + 카카오 완벽 지원)
+  const handleSocialLogin = async (provider: "google" | "kakao") => {
     const { error } = await supabase.auth.signInWithOAuth({
-      provider: "google",
+      provider: provider,
       options: {
-        // 배포된 주소(Vercel)가 있으면 거기로, 없으면 로컬로 자동 설정
+        // Vercel 배포 주소 또는 로컬 주소로 자동 설정
         redirectTo: process.env.NEXT_PUBLIC_VERCEL_URL
           ? `https://${process.env.NEXT_PUBLIC_VERCEL_URL}/admin`
           : `${window.location.origin}/admin`,
+        // ⚠️ 중요: 이제 비즈 앱이니까 이메일을 당당하게 요구합니다! (queryParams 삭제)
       },
     });
-    if (error) alert("구글 로그인 오류: " + error.message);
+    if (error) alert("소셜 로그인 오류: " + error.message);
   };
 
   return (
@@ -154,7 +155,7 @@ export default function LoginPage() {
           </button>
         </form>
 
-        {/* ✅ 구글 로그인 버튼만 남김 */}
+        {/* ✅ 소셜 로그인 버튼 (구글 & 카카오) */}
         <div className="mt-6 space-y-3">
           <div className="flex items-center gap-2 mb-4">
             <div className="h-px bg-slate-200 flex-1"></div>
@@ -163,7 +164,7 @@ export default function LoginPage() {
           </div>
 
           <button
-            onClick={handleSocialLogin}
+            onClick={() => handleSocialLogin("google")}
             className="w-full py-4 border-2 border-slate-100 rounded-2xl font-bold text-slate-700 hover:bg-slate-50 transition-all flex items-center justify-center gap-2 relative"
           >
             <svg className="w-5 h-5" viewBox="0 0 24 24">
@@ -172,7 +173,7 @@ export default function LoginPage() {
                 fill="#4285F4"
               />
               <path
-                d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.04-3.71 1.04-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
                 fill="#34A853"
               />
               <path
@@ -185,6 +186,16 @@ export default function LoginPage() {
               />
             </svg>
             구글 계정으로 계속하기
+          </button>
+
+          <button
+            onClick={() => handleSocialLogin("kakao")}
+            className="w-full py-4 bg-[#FEE500] rounded-2xl font-bold text-[#391B1B] hover:bg-[#FDD800] transition-all flex items-center justify-center gap-2 relative"
+          >
+            <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 3C6.48 3 2 6.48 2 10.77c0 2.8 1.94 5.28 4.93 6.65-.22.83-.8 3.02-.92 3.48-.14.55.2.54.42.39.17-.11 2.67-1.81 3.75-2.54.59.09 1.21.14 1.83.14 5.52 0 10-3.48 10-7.77S17.52 3 12 3z" />
+            </svg>
+            카카오톡으로 시작하기
           </button>
         </div>
 
