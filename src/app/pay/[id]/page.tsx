@@ -98,6 +98,18 @@ export default function PaymentPage() {
     setLoading(false);
   };
 
+  // 📞 연락처 자동 포맷팅 함수 (복구됨!)
+  const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const raw = e.target.value.replace(/[^0-9]/g, ""); // 숫자만 남기기
+    let formatted = raw;
+    if (raw.length < 4) formatted = raw;
+    else if (raw.length < 8) formatted = `${raw.slice(0, 3)}-${raw.slice(3)}`;
+    else
+      formatted = `${raw.slice(0, 3)}-${raw.slice(3, 7)}-${raw.slice(7, 11)}`;
+
+    if (formatted.length <= 13) setBuyerPhone(formatted);
+  };
+
   const handleAddressSearch = () => {
     new window.daum.Postcode({
       oncomplete: function (data: any) {
@@ -108,7 +120,6 @@ export default function PaymentPage() {
   };
 
   const handlePayment = async () => {
-    // 유효성 검사
     if (!buyerName || !buyerPhone || !address || !detailAddress)
       return alert("배송 정보를 모두 입력해주세요.");
 
@@ -209,11 +220,13 @@ export default function PaymentPage() {
             value={buyerName}
             onChange={(e) => setBuyerName(e.target.value)}
           />
+          {/* 📞 연락처 입력 (자동 포맷팅 적용됨) */}
           <input
-            placeholder="연락처"
+            placeholder="연락처 (010-0000-0000)"
             className="w-full p-4 bg-white border border-slate-200 rounded-xl font-bold text-slate-900 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all placeholder:text-slate-300"
             value={buyerPhone}
-            onChange={(e) => setBuyerPhone(e.target.value)}
+            onChange={handlePhoneChange}
+            maxLength={13}
           />
 
           <div className="flex gap-2">
@@ -238,12 +251,10 @@ export default function PaymentPage() {
           />
         </div>
 
-        {/* 3. 무통장 입금 계좌 정보 (파란색 박스) */}
+        {/* 3. 입금 계좌 정보 (파란색 박스) */}
         {profile && (
           <div className="bg-[#EBF5FF] p-6 rounded-2xl border border-blue-100 mb-6 text-center">
-            <p className="text-xs font-bold text-blue-500 mb-2">
-              무통장 입금 계좌
-            </p>
+            <p className="text-xs font-bold text-blue-500 mb-2">입금 계좌</p>
             <div className="text-xl font-black text-slate-900 mb-1">
               {profile.bank_name}{" "}
               <span className="text-blue-600">{profile.bank_account}</span>
@@ -259,7 +270,6 @@ export default function PaymentPage() {
           className="flex items-start gap-3 mb-8 cursor-pointer group"
           onClick={() => setIsAgreed(!isAgreed)}
         >
-          {/* 아이콘 크기 20 -> 28로 확대, 파란색 강조 */}
           <div
             className={`mt-0.5 shrink-0 transition-all duration-200 ${isAgreed ? "text-blue-600 scale-105" : "text-slate-300 group-hover:text-slate-400"}`}
           >
