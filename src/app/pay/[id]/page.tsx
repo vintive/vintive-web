@@ -103,7 +103,7 @@ export default function PaymentPage() {
     setLoading(false);
   };
 
-  // 📞 연락처 자동 포맷팅 (숫자만 + 하이픈)
+  // 📞 연락처 자동 포맷팅
   const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value.replace(/[^0-9]/g, "");
     let formatted = raw;
@@ -128,7 +128,7 @@ export default function PaymentPage() {
     }).open();
   };
 
-  // ✅ 카드 결제(Bootpay) 삭제 -> 바로 DB 저장으로 변경
+  // ✅ 수정된 결제 처리 함수 (payment_id 삭제)
   const handlePayment = async () => {
     // 1. 필수 입력값 확인
     if (!buyerName || !buyerPhone || !address || !detailAddress)
@@ -145,10 +145,7 @@ export default function PaymentPage() {
     setLoading(true);
 
     try {
-      // 3. 주문 정보 DB 저장 (무통장 입금 처리)
-      // payment_id는 카드결제가 아니므로 임의의 입금확인용 코드를 생성해서 넣습니다.
-      const depositId = `DEPOSIT_${Date.now()}`;
-
+      // 3. 주문 정보 DB 저장 (payment_id 삭제함!)
       const { error } = await supabase.from("orders").insert({
         product_id: product.id,
         owner_id: product.owner_id,
@@ -158,7 +155,7 @@ export default function PaymentPage() {
         detail_address: detailAddress,
         total_price: product.price,
         product_name: product.name,
-        payment_id: depositId, // 입금 식별 ID
+        // payment_id 줄을 삭제해서 에러 해결!
       });
 
       if (error) throw error;
@@ -194,7 +191,7 @@ export default function PaymentPage() {
             <CheckCircle2 className="text-green-600 w-10 h-10" />
           </div>
           <h1 className="text-2xl font-black text-slate-900 mb-2">
-            주문이 정상적으로 완료되었습니다.
+            주문이 완료되었습니다.
           </h1>
           <p className="text-slate-500 font-bold mb-8">
             꼼꼼히 포장해서 빠르게 보내드리겠습니다!
@@ -278,7 +275,7 @@ export default function PaymentPage() {
           />
           {/* 📞 연락처: 숫자만 입력 + 자동 하이픈 */}
           <input
-            placeholder="연락처"
+            placeholder="연락처 (번호만 입력)"
             className="w-full p-4 bg-white border border-slate-200 rounded-xl font-bold text-slate-900 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all placeholder:text-slate-300"
             value={buyerPhone}
             onChange={handlePhoneChange}
