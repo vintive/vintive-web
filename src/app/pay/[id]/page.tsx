@@ -26,19 +26,19 @@ export default function PaymentPage() {
   // 입력 폼 상태
   const [buyerName, setBuyerName] = useState("");
   const [buyerPhone, setBuyerPhone] = useState("");
-  const [address, setAddress] = useState(""); // 주소
-  const [zonecode, setZonecode] = useState(""); // 우편번호
-  const [detailAddress, setDetailAddress] = useState(""); // 상세주소
-  const [isSamePerson, setIsSamePerson] = useState(true); // 주문자와 입금자 동일 체크
+  const [address, setAddress] = useState("");
+  const [zonecode, setZonecode] = useState("");
+  const [detailAddress, setDetailAddress] = useState("");
+
+  // ✅ 체크박스 상태 (기본값: 체크 안됨)
+  const [isAgreed, setIsAgreed] = useState(false);
 
   useEffect(() => {
-    // 1. 부트페이 스크립트
     const bootpayScript = document.createElement("script");
     bootpayScript.src = "https://js.bootpay.co.kr/bootpay-4.3.4.min.js";
     bootpayScript.async = true;
     document.body.appendChild(bootpayScript);
 
-    // 2. 다음 주소 검색 스크립트
     const daumScript = document.createElement("script");
     daumScript.src =
       "//t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js";
@@ -48,13 +48,12 @@ export default function PaymentPage() {
     fetchProduct();
   }, []);
 
-  // ⏰ 15분 타임어택 로직
   useEffect(() => {
     if (!product || !product.reserved_at) return;
 
     const timer = setInterval(() => {
       const reservedTime = new Date(product.reserved_at).getTime();
-      const expireTime = reservedTime + 15 * 60 * 1000; // 15분
+      const expireTime = reservedTime + 15 * 60 * 1000;
       const now = new Date().getTime();
       const diff = expireTime - now;
 
@@ -78,7 +77,6 @@ export default function PaymentPage() {
     const productId = Array.isArray(params.id) ? params.id[0] : params.id;
     if (!productId) return;
 
-    // 상품 정보 + 판매자(프로필) 정보(계좌번호 포함) 가져오기
     const { data, error } = await supabase
       .from("product_slots")
       .select("*, profiles(*)")
@@ -96,11 +94,10 @@ export default function PaymentPage() {
     }
 
     setProduct(data);
-    setProfile(data.profiles); // 판매자 정보 저장 (계좌번호용)
+    setProfile(data.profiles);
     setLoading(false);
   };
 
-  // 🏠 주소 검색 핸들러
   const handleAddressSearch = () => {
     new window.daum.Postcode({
       oncomplete: function (data: any) {
@@ -111,8 +108,16 @@ export default function PaymentPage() {
   };
 
   const handlePayment = async () => {
+    // 유효성 검사
     if (!buyerName || !buyerPhone || !address || !detailAddress)
       return alert("배송 정보를 모두 입력해주세요.");
+
+    // ✅ 체크박스 필수 확인 로직
+    if (!isAgreed) {
+      alert("안내사항을 확인 후 체크 부탁드립니다.");
+      return;
+    }
+
     if (isExpired) return alert("결제 시간이 만료되었습니다.");
 
     try {
@@ -163,7 +168,7 @@ export default function PaymentPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 font-sans">
-      {/* 🔴 상단 빨간색 타임어택 바 (사진과 동일) */}
+      {/* 🔴 상단 빨간색 타임어택 바 */}
       <div
         className={`w-full py-3 flex justify-center items-center gap-2 text-white font-bold transition-colors shadow-sm ${isExpired ? "bg-slate-500" : "bg-[#FF0033]"}`}
       >
@@ -176,7 +181,7 @@ export default function PaymentPage() {
       </div>
 
       <div className="max-w-xl mx-auto p-4 md:p-8">
-        {/* 1. 상품 정보 카드 (흰색 박스) */}
+        {/* 1. 상품 정보 카드 */}
         <div className="bg-white rounded-2xl border border-slate-200 p-6 mb-4 flex gap-4 items-center shadow-sm">
           <div className="w-20 h-20 bg-slate-100 rounded-lg overflow-hidden shrink-0 border border-slate-100">
             <img
@@ -199,7 +204,7 @@ export default function PaymentPage() {
         {/* 2. 배송 정보 입력 폼 */}
         <div className="space-y-3 mb-6">
           <input
-            placeholder="주문자명"
+            placeholder="받는 분 성함"
             className="w-full p-4 bg-white border border-slate-200 rounded-xl font-bold text-slate-900 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all placeholder:text-slate-300"
             value={buyerName}
             onChange={(e) => setBuyerName(e.target.value)}
@@ -211,7 +216,6 @@ export default function PaymentPage() {
             onChange={(e) => setBuyerPhone(e.target.value)}
           />
 
-          {/* 주소 검색 부분 */}
           <div className="flex gap-2">
             <input
               placeholder="주소"
@@ -234,10 +238,12 @@ export default function PaymentPage() {
           />
         </div>
 
-        {/* 3. 입금 계좌 정보 (파란색 박스) */}
+        {/* 3. 무통장 입금 계좌 정보 (파란색 박스) */}
         {profile && (
-          <div className="bg-[#EBF5FF] p-6 rounded-2xl border border-blue-100 mb-4 text-center">
-            <p className="text-xs font-bold text-blue-500 mb-2">입금 계좌</p>
+          <div className="bg-[#EBF5FF] p-6 rounded-2xl border border-blue-100 mb-6 text-center">
+            <p className="text-xs font-bold text-blue-500 mb-2">
+              무통장 입금 계좌
+            </p>
             <div className="text-xl font-black text-slate-900 mb-1">
               {profile.bank_name}{" "}
               <span className="text-blue-600">{profile.bank_account}</span>
@@ -248,20 +254,23 @@ export default function PaymentPage() {
           </div>
         )}
 
-        {/* 4. 체크박스 */}
+        {/* 4. 수정된 체크박스 영역 (크게, 왼쪽 정렬) */}
         <div
-          className="flex items-center gap-2 mb-8 cursor-pointer"
-          onClick={() => setIsSamePerson(!isSamePerson)}
+          className="flex items-start gap-3 mb-8 cursor-pointer group"
+          onClick={() => setIsAgreed(!isAgreed)}
         >
-          {isSamePerson ? (
-            <CheckSquare className="text-blue-600" size={20} />
-          ) : (
-            <Square className="text-slate-300" size={20} />
-          )}
-          <span className="text-sm font-bold text-slate-700">
+          {/* 아이콘 크기 20 -> 28로 확대, 파란색 강조 */}
+          <div
+            className={`mt-0.5 shrink-0 transition-all duration-200 ${isAgreed ? "text-blue-600 scale-105" : "text-slate-300 group-hover:text-slate-400"}`}
+          >
+            {isAgreed ? <CheckSquare size={28} /> : <Square size={28} />}
+          </div>
+          <p
+            className={`text-sm font-bold leading-snug break-keep select-none transition-colors ${isAgreed ? "text-slate-800" : "text-slate-500"}`}
+          >
             원활한 확인을 위해 [주문자명]과 [입금자명]을 동일하게 입력해 주세요.
             입금자명이 주문자명과 다를 경우 확인이 늦어질 수 있습니다.
-          </span>
+          </p>
         </div>
 
         {/* 5. 결제하기 버튼 */}
