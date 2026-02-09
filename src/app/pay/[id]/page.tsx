@@ -13,7 +13,6 @@ import {
 
 declare global {
   interface Window {
-    Bootpay: any;
     daum: any;
   }
 }
@@ -29,7 +28,7 @@ export default function PaymentPage() {
   const [timeLeft, setTimeLeft] = useState<string>("15:00");
   const [isExpired, setIsExpired] = useState(false);
 
-  // ✅ 결제 성공 상태 (화면 전환용)
+  // ✅ 주문 성공 상태
   const [isSuccess, setIsSuccess] = useState(false);
 
   // 입력 폼 상태
@@ -43,12 +42,6 @@ export default function PaymentPage() {
   const [isAgreed, setIsAgreed] = useState(false);
 
   useEffect(() => {
-    // 부트페이 스크립트 로드
-    const bootpayScript = document.createElement("script");
-    bootpayScript.src = "https://js.bootpay.co.kr/bootpay-4.3.4.min.js";
-    bootpayScript.async = true;
-    document.body.appendChild(bootpayScript);
-
     // 다음 주소 검색 스크립트 로드
     const daumScript = document.createElement("script");
     daumScript.src =
@@ -135,85 +128,52 @@ export default function PaymentPage() {
     }).open();
   };
 
+  // ✅ 카드 결제(Bootpay) 삭제 -> 바로 DB 저장으로 변경
   const handlePayment = async () => {
-    // 1. 부트페이 로딩 확인
-    if (!window.Bootpay)
-      return alert("결제 시스템을 로딩 중입니다. 1초 뒤 다시 눌러주세요.");
-
-    // 2. 필수 입력값 확인
+    // 1. 필수 입력값 확인
     if (!buyerName || !buyerPhone || !address || !detailAddress)
       return alert("배송 정보를 모두 입력해주세요.");
 
-    // 3. 체크박스 확인
+    // 2. 체크박스 확인
     if (!isAgreed) {
       alert("안내사항을 확인 후 체크 부탁드립니다.");
       return;
     }
 
-    // 4. 앱 아이디 확인 (가장 중요한 부분!)
-    const appId = process.env.NEXT_PUBLIC_BOOTPAY_APP_ID;
-    if (!appId) {
-      alert(
-        "❌ 관리자 설정 오류: Bootpay App ID가 설정되지 않았습니다.\n.env.local 파일을 확인해주세요.",
-      );
-      return;
-    }
-
     if (isExpired) return alert("결제 시간이 만료되었습니다.");
 
+    setLoading(true);
+
     try {
-      // 5. 결제 요청 시작
-      const response = await window.Bootpay.requestPayment({
-        application_id: appId,
-        price: Number(product.price), // 숫자형으로 확실하게 변환
-        order_name: product.name,
-        order_id: `ORDER_${Date.now()}`,
-        pg: "다날",
-        method: "카드",
-        user: {
-          username: buyerName,
-          phone: buyerPhone,
-          addr: `${address} ${detailAddress}`,
-        },
-        extra: { open_type: "iframe", card_quota: "0,2,3", escrow: false },
+      // 3. 주문 정보 DB 저장 (무통장 입금 처리)
+      // payment_id는 카드결제가 아니므로 임의의 입금확인용 코드를 생성해서 넣습니다.
+      const depositId = `DEPOSIT_${Date.now()}`;
+
+      const { error } = await supabase.from("orders").insert({
+        product_id: product.id,
+        owner_id: product.owner_id,
+        buyer_name: buyerName,
+        buyer_phone: buyerPhone,
+        address: address,
+        detail_address: detailAddress,
+        total_price: product.price,
+        product_name: product.name,
+        payment_id: depositId, // 입금 식별 ID
       });
 
-      // 6. 결제 완료 처리
-      if (response.event === "done") {
-        setLoading(true); // 로딩 표시
+      if (error) throw error;
 
-        // DB에 주문 정보 저장
-        const { error } = await supabase.from("orders").insert({
-          product_id: product.id,
-          owner_id: product.owner_id,
-          buyer_name: buyerName,
-          buyer_phone: buyerPhone,
-          address: address,
-          detail_address: detailAddress,
-          total_price: product.price,
-          product_name: product.name,
-          payment_id: response.data.receipt_id,
-        });
+      // 4. 상품 상태 '판매완료(sold_out)'로 변경
+      await supabase
+        .from("product_slots")
+        .update({ status: "sold_out" })
+        .eq("id", product.id);
 
-        if (error) {
-          alert("주문 저장 중 오류가 발생했습니다: " + error.message);
-          setLoading(false);
-          return;
-        }
-
-        // 상품 상태 품절로 변경
-        await supabase
-          .from("product_slots")
-          .update({ status: "sold_out" })
-          .eq("id", product.id);
-
-        setLoading(false);
-        setIsSuccess(true); // 🎉 성공 화면으로 전환!
-      }
+      setLoading(false);
+      setIsSuccess(true); // 🎉 성공 화면으로 전환!
     } catch (e: any) {
-      // 🚨 에러 발생 시 무조건 알림창 띄움
       console.error(e);
-      alert(`결제 요청 중 오류가 발생했습니다.\n\n오류 내용: ${e.message}`);
+      alert(`주문 처리 중 오류가 발생했습니다.\n${e.message}`);
       setLoading(false);
     }
   };
@@ -234,21 +194,31 @@ export default function PaymentPage() {
             <CheckCircle2 className="text-green-600 w-10 h-10" />
           </div>
           <h1 className="text-2xl font-black text-slate-900 mb-2">
-            주문이 접수되었습니다.
+            주문이 정상적으로 완료되었습니다.
           </h1>
           <p className="text-slate-500 font-bold mb-8">
-            꼼꼼히 포장해서 빠르게 보내드릴게요!
+            꼼꼼히 포장해서 빠르게 보내드리겠습니다!
           </p>
 
           <div className="bg-slate-50 rounded-2xl p-6 mb-8 text-left border border-slate-100">
-            <p className="text-xs font-bold text-slate-400 mb-1">주문 상품</p>
-            <p className="text-lg font-black text-slate-900 mb-4">
-              {product.name}
+            <p className="text-xs font-bold text-slate-400 mb-1">
+              입금하실 금액
             </p>
-            <p className="text-xs font-bold text-slate-400 mb-1">결제 금액</p>
-            <p className="text-lg font-black text-blue-600">
+            <p className="text-lg font-black text-blue-600 mb-4">
               {product.price.toLocaleString()}원
             </p>
+
+            {profile && (
+              <>
+                <p className="text-xs font-bold text-slate-400 mb-1">
+                  입금 계좌
+                </p>
+                <p className="text-sm font-bold text-slate-900">
+                  {profile.bank_name} {profile.bank_account} <br />
+                  (예금주: {profile.account_holder})
+                </p>
+              </>
+            )}
           </div>
 
           <button
@@ -337,7 +307,7 @@ export default function PaymentPage() {
           />
         </div>
 
-        {/* 3. 무통장 입금 계좌 정보 */}
+        {/* 3. 입금 계좌 정보 */}
         {profile && (
           <div className="bg-[#EBF5FF] p-6 rounded-2xl border border-blue-100 mb-6 text-center">
             <p className="text-xs font-bold text-blue-500 mb-2">입금 계좌</p>
