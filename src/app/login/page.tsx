@@ -16,6 +16,19 @@ export default function LoginPage() {
   const [ownerName, setOwnerName] = useState("");
   const [phone, setPhone] = useState("");
 
+  // 🛠️ 전화번호 자동 하이픈 로직 (강화됨)
+  const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const raw = e.target.value.replace(/[^0-9]/g, "");
+    let formatted = raw;
+    if (raw.length < 4) formatted = raw;
+    else if (raw.length < 8) formatted = `${raw.slice(0, 3)}-${raw.slice(3)}`;
+    else
+      formatted = `${raw.slice(0, 3)}-${raw.slice(3, 7)}-${raw.slice(7, 11)}`;
+
+    // 최대 13자리 제한 (010-1234-5678)
+    if (formatted.length <= 13) setPhone(formatted);
+  };
+
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
@@ -80,11 +93,12 @@ export default function LoginPage() {
                   onChange={(e) => setOwnerName(e.target.value)}
                   required
                 />
+                {/* 🛠️ 하이픈 적용된 핸들러 연결 */}
                 <input
                   className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-slate-900"
                   placeholder="연락처"
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
+                  onChange={handlePhoneChange}
                   required
                 />
               </div>
