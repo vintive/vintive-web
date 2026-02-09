@@ -56,16 +56,22 @@ export default function LoginPage() {
     }
   };
 
-  // ✅ 소셜 로그인 핸들러 (Supabase 대시보드 설정 필수)
+  // ✅ 소셜 로그인 핸들러 (타입 오류 수정 완료)
   const handleSocialLogin = async (provider: "google" | "kakao") => {
+    // 1. 카카오일 때만 scope를 설정하고, 아닐 땐 undefined(없음)으로 설정
+    const queryParams =
+      provider === "kakao"
+        ? { scope: "profile_nickname,profile_image" }
+        : undefined;
+
     const { error } = await supabase.auth.signInWithOAuth({
       provider: provider,
       options: {
-        redirectTo: process.env.NEXT_PUBLIC_VERCEL_URL
-          ? `https://${process.env.NEXT_PUBLIC_VERCEL_URL}/admin`
-          : `${window.location.origin}/admin`,
+        redirectTo: "https://vintive-adminweb.vercel.app/admin",
+        queryParams: queryParams,
       },
     });
+
     if (error) alert("소셜 로그인 오류: " + error.message);
   };
 
