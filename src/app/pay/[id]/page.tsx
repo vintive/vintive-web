@@ -221,9 +221,7 @@ export default function PayPage() {
         </section>
 
         <section className="bg-blue-50 p-5 rounded-2xl border border-blue-100">
-          <p className="text-xs font-bold text-blue-500 mb-1">
-            무통장 입금 계좌
-          </p>
+          <p className="text-xs font-bold text-blue-500 mb-1">입금 계좌</p>
           <p className="text-xl font-black text-slate-900">
             {owner.bank_name} {owner.bank_account}
           </p>

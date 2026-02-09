@@ -20,6 +20,8 @@ import {
   User,
   Hash,
   Edit,
+  Menu,
+  X, // 📱 햄버거 메뉴, 닫기 아이콘 추가
 } from "lucide-react";
 import * as XLSX from "xlsx";
 
@@ -38,6 +40,9 @@ export default function AdminPage() {
   const [orders, setOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
+  // 📱 모바일 메뉴 상태 관리
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
   // 폼 상태
   const [form, setForm] = useState({
     id: null,
@@ -49,7 +54,7 @@ export default function AdminPage() {
     description: "",
   });
   const [imageFile, setImageFile] = useState<File | null>(null);
-  const [fileSize, setFileSize] = useState<string>(""); // 📏 파일 용량 표시용
+  const [fileSize, setFileSize] = useState<string>("");
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
@@ -95,10 +100,8 @@ export default function AdminPage() {
   };
 
   const copyLink = async (product: any) => {
-    // 🛡️ 이미 팔린 상품은 링크 복사 불가
     if (product.status === "sold_out")
       return alert("이미 판매가 완료된 상품입니다.");
-
     if (!confirm(`'${product.name}'의 결제 링크를 복사하시겠습니까?`)) return;
     const link = `${window.location.origin}/pay/${product.id}`;
     try {
@@ -127,6 +130,7 @@ export default function AdminPage() {
     setPreviewUrl(product.image_url);
     setIsEditing(true);
     setActiveTab("register");
+    setIsMobileMenuOpen(false); // 메뉴 선택 시 모바일 메뉴 닫기
   };
 
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -152,7 +156,6 @@ export default function AdminPage() {
       let imageUrl = previewUrl;
       if (imageFile) {
         const fileName = `${user.id}/${Date.now()}`;
-        // ⚠️ 여기서 Bucket not found 에러가 나면, Supabase Storage 설정을 안 한 것!
         const { error: upErr } = await supabase.storage
           .from("product-images")
           .upload(fileName, imageFile);
@@ -269,12 +272,48 @@ export default function AdminPage() {
 
   return (
     <div className="flex min-h-screen bg-slate-50 text-slate-900 font-sans">
-      <aside className="w-64 bg-white border-r border-slate-200 fixed h-full p-6 flex flex-col shadow-sm z-10">
-        <div className="mb-10">
+      {/* 📱 모바일 헤더 (모바일에서만 보임) */}
+      <div className="md:hidden fixed top-0 left-0 w-full bg-white border-b border-slate-200 z-50 p-4 flex justify-between items-center shadow-sm">
+        <h1 className="text-xl font-black text-blue-600 tracking-tighter">
+          Vintive.
+        </h1>
+        <button
+          onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+          className="p-2 text-slate-600 hover:bg-slate-100 rounded-lg"
+        >
+          {isMobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
+        </button>
+      </div>
+
+      {/* 📱 모바일 오버레이 배경 (메뉴 열렸을 때 뒷배경 어둡게) */}
+      {isMobileMenuOpen && (
+        <div
+          className="md:hidden fixed inset-0 bg-black/50 z-40"
+          onClick={() => setIsMobileMenuOpen(false)}
+        />
+      )}
+
+      {/* 🖥️ 사이드바 (PC: 고정, 모바일: 슬라이드 메뉴) */}
+      <aside
+        className={`
+          fixed top-0 left-0 h-full bg-white border-r border-slate-200 flex flex-col shadow-sm z-50 transition-transform duration-300 ease-in-out w-64 p-6
+          ${isMobileMenuOpen ? "translate-x-0" : "-translate-x-full"} 
+          md:translate-x-0 md:static md:flex
+      `}
+      >
+        <div className="mb-10 hidden md:block">
           <h1 className="text-2xl font-black text-blue-600 tracking-tighter">
             Vintive.
           </h1>
         </div>
+
+        {/* 모바일에서만 보이는 닫기 버튼 */}
+        <div className="md:hidden flex justify-end mb-4">
+          <button onClick={() => setIsMobileMenuOpen(false)}>
+            <X className="text-slate-400" />
+          </button>
+        </div>
+
         <nav className="flex-1 space-y-2">
           {[
             { id: "dashboard", icon: LayoutDashboard, label: "대시보드" },
@@ -287,6 +326,7 @@ export default function AdminPage() {
               onClick={() => {
                 setActiveTab(tab.id as any);
                 if (tab.id === "register") setIsEditing(false);
+                setIsMobileMenuOpen(false); // 📱 메뉴 클릭 시 닫기
               }}
               className={`w-full flex items-center gap-3 p-4 rounded-xl font-bold transition-all active:scale-95 ${activeTab === tab.id ? "bg-blue-600 text-white shadow-md" : "text-slate-500 hover:bg-slate-100"}`}
             >
@@ -319,7 +359,7 @@ export default function AdminPage() {
           </button>
           <button
             onClick={() => {
-              if (confirm("로그아웃?")) {
+              if (confirm("로그아웃 하시겠습니까?")) {
                 supabase.auth.signOut();
                 router.replace("/login");
               }
@@ -331,18 +371,80 @@ export default function AdminPage() {
         </div>
       </aside>
 
-      <main className="flex-1 ml-64 p-10 overflow-y-auto">
+      {/* 🖥️ 메인 콘텐츠 영역 (모바일에서는 여백 제거하여 넓게 씀) */}
+      <main className="flex-1 p-4 md:p-10 overflow-y-auto mt-16 md:mt-0 w-full">
         {activeTab === "dashboard" && (
           <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
             <div className="mb-8">
-              <h2 className="text-3xl font-black text-slate-900">
+              <h2 className="text-2xl md:text-3xl font-black text-slate-900">
                 {profile.shop_name}
               </h2>
               <p className="text-slate-500 font-bold">
                 @{profile.instagram_id}
               </p>
             </div>
-            <div className="bg-white rounded-[24px] border border-slate-200 shadow-sm overflow-hidden">
+
+            {/* 📱 모바일: 카드형 리스트 / PC: 테이블 */}
+            <div className="space-y-4 md:hidden">
+              {products.map((p) => (
+                <div
+                  key={p.id}
+                  className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm"
+                >
+                  <div className="flex gap-4 mb-3">
+                    <div className="w-16 h-16 rounded-lg bg-slate-100 overflow-hidden border border-slate-200 shrink-0">
+                      {p.image_url ? (
+                        <img
+                          src={p.image_url}
+                          className="w-full h-full object-cover"
+                          onError={(e) =>
+                            (e.currentTarget.style.display = "none")
+                          }
+                        />
+                      ) : (
+                        <ImageIcon className="w-full h-full p-3 text-slate-300" />
+                      )}
+                    </div>
+                    <div>
+                      <span className="text-xs font-bold text-slate-400">
+                        No.{p.slot_number}
+                      </span>
+                      <h3 className="font-bold text-slate-900 text-lg">
+                        {p.name}
+                      </h3>
+                      <p className="text-blue-600 font-black">
+                        {p.price.toLocaleString()}원
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span
+                      className={`px-2 py-1 rounded text-[10px] font-bold ${p.status === "active" ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}`}
+                    >
+                      {p.status === "active" ? "판매중" : "품절"}
+                    </span>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => handleEditProduct(p)}
+                        className="px-3 py-2 bg-slate-100 rounded-lg text-xs font-bold text-slate-600"
+                      >
+                        수정
+                      </button>
+                      <button
+                        onClick={() => copyLink(p)}
+                        disabled={p.status === "sold_out"}
+                        className={`px-3 py-2 rounded-lg text-xs font-bold text-white ${p.status === "sold_out" ? "bg-slate-300" : "bg-slate-900"}`}
+                      >
+                        {p.status === "sold_out" ? "완료" : "링크"}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* PC용 테이블 (기존 유지) */}
+            <div className="hidden md:block bg-white rounded-[24px] border border-slate-200 shadow-sm overflow-hidden">
               <table className="w-full text-left">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 text-xs font-bold uppercase">
                   <tr>
@@ -397,7 +499,6 @@ export default function AdminPage() {
                         >
                           수정
                         </button>
-                        {/* 🛡️ 판매 완료 시 버튼 비활성화 */}
                         <button
                           onClick={() => copyLink(p)}
                           disabled={p.status === "sold_out"}
@@ -414,14 +515,15 @@ export default function AdminPage() {
           </div>
         )}
 
+        {/* 📱 상품 등록 폼 반응형 수정 */}
         {activeTab === "register" && (
-          <div className="max-w-2xl mx-auto bg-white p-10 rounded-[32px] shadow-lg border border-slate-200 animate-in zoom-in-95">
+          <div className="max-w-2xl mx-auto bg-white p-6 md:p-10 rounded-[32px] shadow-lg border border-slate-200 animate-in zoom-in-95">
             <h2 className="text-2xl font-black text-slate-900 mb-8">
               {isEditing ? "상품 수정하기" : "새 상품 등록"}
             </h2>
             <form onSubmit={handleSubmit} className="space-y-6">
               <div className="flex gap-4">
-                <div className="w-1/4">
+                <div className="w-1/3 md:w-1/4">
                   <label className="text-xs font-bold text-slate-500 mb-1 block">
                     번호
                   </label>
@@ -431,7 +533,7 @@ export default function AdminPage() {
                     readOnly
                   />
                 </div>
-                <div className="w-3/4">
+                <div className="w-2/3 md:w-3/4">
                   <label className="text-xs font-bold text-slate-500 mb-1 block">
                     상품명
                   </label>
@@ -529,15 +631,17 @@ export default function AdminPage() {
           </div>
         )}
 
-        {/* 나머지 탭 생략 없이 전체 유지 */}
+        {/* 📱 주문 관리 반응형 수정 */}
         {activeTab === "orders" && (
           <div className="animate-in fade-in slide-in-from-bottom-4">
-            <div className="flex justify-between items-center mb-8">
-              <h2 className="text-3xl font-black text-slate-900">주문 관리</h2>
-              <div className="flex gap-2">
-                <div className="relative">
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
+              <h2 className="text-2xl md:text-3xl font-black text-slate-900">
+                주문 관리
+              </h2>
+              <div className="flex gap-2 w-full md:w-auto">
+                <div className="relative flex-1 md:flex-none">
                   <select
-                    className="appearance-none bg-white border border-slate-300 text-slate-700 py-3 pl-4 pr-10 rounded-xl font-bold outline-none cursor-pointer"
+                    className="w-full appearance-none bg-white border border-slate-300 text-slate-700 py-3 pl-4 pr-10 rounded-xl font-bold outline-none cursor-pointer"
                     value={courierType}
                     onChange={(e) => setCourierType(e.target.value as any)}
                   >
@@ -555,13 +659,42 @@ export default function AdminPage() {
                 </div>
                 <button
                   onClick={downloadExcel}
-                  className="flex items-center gap-2 px-6 py-3 bg-green-600 hover:bg-green-700 text-white rounded-xl font-bold shadow-md"
+                  className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-3 bg-green-600 hover:bg-green-700 text-white rounded-xl font-bold shadow-md"
                 >
-                  <Download size={18} /> 엑셀 다운로드
+                  <Download size={18} /> <span className="md:hidden">엑셀</span>
+                  <span className="hidden md:inline">엑셀 다운로드</span>
                 </button>
               </div>
             </div>
-            <div className="bg-white rounded-[24px] border border-slate-200 shadow-sm overflow-hidden">
+
+            {/* 📱 모바일: 주문 카드 리스트 */}
+            <div className="space-y-4 md:hidden">
+              {orders.map((o) => (
+                <div
+                  key={o.id}
+                  className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm"
+                >
+                  <div className="flex justify-between mb-2">
+                    <span className="text-xs text-slate-400">
+                      {new Date(o.created_at).toLocaleDateString()}
+                    </span>
+                    <span className="font-black text-slate-900">
+                      {(o.total_price || 0).toLocaleString()}원
+                    </span>
+                  </div>
+                  <div className="font-bold text-lg mb-1">{o.product_name}</div>
+                  <div className="text-sm text-slate-600">
+                    {o.buyer_name} ({o.buyer_phone})
+                  </div>
+                  <div className="text-xs text-slate-400 mt-2">
+                    {o.address} {o.detail_address}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* PC: 테이블 */}
+            <div className="hidden md:block bg-white rounded-[24px] border border-slate-200 shadow-sm overflow-hidden">
               <table className="w-full text-left">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 text-xs font-bold uppercase">
                   <tr>
@@ -594,8 +727,10 @@ export default function AdminPage() {
             </div>
           </div>
         )}
+
+        {/* 가게 설정은 입력폼이라 기본적으로 반응형이 잘 먹어서 수정 불필요 */}
         {activeTab === "settings" && (
-          <div className="max-w-xl mx-auto bg-white p-10 rounded-[32px] shadow-lg border border-slate-200 animate-in fade-in">
+          <div className="max-w-xl mx-auto bg-white p-6 md:p-10 rounded-[32px] shadow-lg border border-slate-200 animate-in fade-in">
             <h2 className="text-2xl font-black text-slate-900 mb-8">
               가게 설정
             </h2>

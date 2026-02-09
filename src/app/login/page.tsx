@@ -185,7 +185,7 @@ export default function LoginPage() {
                 fill="#EA4335"
               />
             </svg>
-            구글 계정으로 계속하기
+            구글 계정으로 시작하기
           </button>
 
           <button
