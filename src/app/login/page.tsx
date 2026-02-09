@@ -16,7 +16,6 @@ export default function LoginPage() {
   const [ownerName, setOwnerName] = useState("");
   const [phone, setPhone] = useState("");
 
-  // 🛠️ 전화번호 자동 하이픈 로직 (강화됨)
   const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value.replace(/[^0-9]/g, "");
     let formatted = raw;
@@ -24,8 +23,6 @@ export default function LoginPage() {
     else if (raw.length < 8) formatted = `${raw.slice(0, 3)}-${raw.slice(3)}`;
     else
       formatted = `${raw.slice(0, 3)}-${raw.slice(3, 7)}-${raw.slice(7, 11)}`;
-
-    // 최대 13자리 제한 (010-1234-5678)
     if (formatted.length <= 13) setPhone(formatted);
   };
 
@@ -57,6 +54,17 @@ export default function LoginPage() {
     } finally {
       setLoading(false);
     }
+  };
+
+  // ✅ 소셜 로그인 핸들러 (Supabase 대시보드 설정 필수)
+  const handleSocialLogin = async (provider: "google" | "kakao") => {
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: provider,
+      options: {
+        redirectTo: `${window.location.origin}/admin`,
+      },
+    });
+    if (error) alert("소셜 로그인 오류: " + error.message);
   };
 
   return (
@@ -93,7 +101,6 @@ export default function LoginPage() {
                   onChange={(e) => setOwnerName(e.target.value)}
                   required
                 />
-                {/* 🛠️ 하이픈 적용된 핸들러 연결 */}
                 <input
                   className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-slate-900"
                   placeholder="연락처"
@@ -128,6 +135,7 @@ export default function LoginPage() {
               required
             />
           </div>
+
           <button
             type="submit"
             disabled={loading}
@@ -142,6 +150,28 @@ export default function LoginPage() {
             )}
           </button>
         </form>
+
+        {/* ✅ 소셜 로그인 버튼 추가 */}
+        <div className="mt-6 space-y-3">
+          <div className="flex items-center gap-2 mb-4">
+            <div className="h-px bg-slate-200 flex-1"></div>
+            <span className="text-xs font-bold text-slate-400">또는</span>
+            <div className="h-px bg-slate-200 flex-1"></div>
+          </div>
+          <button
+            onClick={() => handleSocialLogin("google")}
+            className="w-full py-4 border-2 border-slate-100 rounded-2xl font-bold text-slate-700 hover:bg-slate-50 transition-all flex items-center justify-center gap-2"
+          >
+            구글 계정으로 계속하기
+          </button>
+          <button
+            onClick={() => handleSocialLogin("kakao")}
+            className="w-full py-4 bg-[#FEE500] rounded-2xl font-bold text-[#391B1B] hover:bg-[#FDD800] transition-all flex items-center justify-center gap-2"
+          >
+            카카오톡으로 시작하기
+          </button>
+        </div>
+
         <div className="mt-6 text-center">
           <button
             onClick={() => setIsSignUp(!isSignUp)}

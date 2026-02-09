@@ -38,7 +38,7 @@ export default function AdminPage() {
   const [orders, setOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // 상품 등록 & 수정 폼 상태
+  // 폼 상태
   const [form, setForm] = useState({
     id: null,
     slot_number: "",
@@ -49,6 +49,7 @@ export default function AdminPage() {
     description: "",
   });
   const [imageFile, setImageFile] = useState<File | null>(null);
+  const [fileSize, setFileSize] = useState<string>(""); // 📏 파일 용량 표시용
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
@@ -93,16 +94,20 @@ export default function AdminPage() {
     setLoading(false);
   };
 
-  const copyLink = async (id: number) => {
-    if (!confirm("결제 링크를 복사하고 판매를 시작하시겠습니까?")) return;
-    const link = `${window.location.origin}/pay/${id}`;
+  const copyLink = async (product: any) => {
+    // 🛡️ 이미 팔린 상품은 링크 복사 불가
+    if (product.status === "sold_out")
+      return alert("이미 판매가 완료된 상품입니다.");
+
+    if (!confirm(`'${product.name}'의 결제 링크를 복사하시겠습니까?`)) return;
+    const link = `${window.location.origin}/pay/${product.id}`;
     try {
       await navigator.clipboard.writeText(link);
       await supabase
         .from("product_slots")
         .update({ reserved_at: new Date().toISOString() })
-        .eq("id", id);
-      alert(`✅ 링크 복사 완료!\n${link}`);
+        .eq("id", product.id);
+      alert(`✅ 링크 복사 완료!\n구매자에게 전달하세요: ${link}`);
       fetchData(user.id);
     } catch (e) {
       alert("복사 실패");
@@ -124,17 +129,17 @@ export default function AdminPage() {
     setActiveTab("register");
   };
 
-  // ✅ 이미지 핸들러 (10MB 용량 체크 추가)
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      // 10MB = 10 * 1024 * 1024 bytes
-      if (file.size > 10 * 1024 * 1024) {
+      const sizeInMB = (file.size / (1024 * 1024)).toFixed(2);
+      if (Number(sizeInMB) > 10) {
         alert(
-          "❌ 파일 용량이 10MB를 초과합니다.\n더 작은 이미지를 사용해주세요.",
+          `❌ 파일이 너무 큽니다 (${sizeInMB}MB).\n10MB 이하의 이미지만 가능합니다.`,
         );
         return;
       }
+      setFileSize(`${sizeInMB} MB`);
       setImageFile(file);
       setPreviewUrl(URL.createObjectURL(file));
     }
@@ -147,6 +152,7 @@ export default function AdminPage() {
       let imageUrl = previewUrl;
       if (imageFile) {
         const fileName = `${user.id}/${Date.now()}`;
+        // ⚠️ 여기서 Bucket not found 에러가 나면, Supabase Storage 설정을 안 한 것!
         const { error: upErr } = await supabase.storage
           .from("product-images")
           .upload(fileName, imageFile);
@@ -198,10 +204,15 @@ export default function AdminPage() {
       });
       setImageFile(null);
       setPreviewUrl(null);
+      setFileSize("");
       fetchData(user.id);
       setActiveTab("dashboard");
     } catch (e: any) {
-      alert(e.message);
+      if (e.message.includes("Bucket not found"))
+        alert(
+          '❌ [오류] Supabase 저장소가 없습니다.\nStorage 메뉴에서 "product-images" 라는 Public Bucket을 만들어주세요!',
+        );
+      else alert(e.message);
     } finally {
       setUploading(false);
     }
@@ -339,7 +350,7 @@ export default function AdminPage() {
                     <th className="p-6">사이즈</th>
                     <th className="p-6">가격</th>
                     <th className="p-6">상태</th>
-                    <th className="p-6 text-right">관리</th>
+                    <th className="p-6 text-right">제어</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -386,11 +397,13 @@ export default function AdminPage() {
                         >
                           수정
                         </button>
+                        {/* 🛡️ 판매 완료 시 버튼 비활성화 */}
                         <button
-                          onClick={() => copyLink(p.id)}
-                          className="px-4 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-black active:scale-95 transition-all"
+                          onClick={() => copyLink(p)}
+                          disabled={p.status === "sold_out"}
+                          className={`px-4 py-2 rounded-xl text-xs font-bold active:scale-95 transition-all ${p.status === "sold_out" ? "bg-slate-200 text-slate-400 cursor-not-allowed" : "bg-slate-900 text-white hover:bg-black"}`}
                         >
-                          결제링크
+                          {p.status === "sold_out" ? "판매완료" : "결제링크"}
                         </button>
                       </td>
                     </tr>
@@ -471,7 +484,10 @@ export default function AdminPage() {
               </div>
               <div>
                 <label className="text-xs font-bold text-slate-500 mb-1 block">
-                  이미지
+                  이미지{" "}
+                  {fileSize && (
+                    <span className="text-blue-600">({fileSize})</span>
+                  )}
                 </label>
                 <label className="flex flex-col items-center justify-center w-full h-40 border-2 border-dashed border-slate-300 rounded-xl cursor-pointer hover:bg-slate-50 relative overflow-hidden">
                   {previewUrl ? (
@@ -483,7 +499,7 @@ export default function AdminPage() {
                     <div className="text-center">
                       <ImageIcon className="mx-auto text-slate-400 mb-2" />
                       <span className="text-xs text-slate-400 font-bold">
-                        이미지 업로드
+                        클릭하여 이미지 업로드
                       </span>
                     </div>
                   )}
@@ -494,9 +510,8 @@ export default function AdminPage() {
                     onChange={handleImageChange}
                   />
                 </label>
-                {/* ✅ 10MB 제한 문구 추가 */}
                 <p className="text-[10px] text-slate-400 mt-2 font-bold text-right">
-                  * 이미지 용량 제한: 10MB 이하 (JPG, PNG)
+                  * 이미지 용량 제한: 10MB 이하
                 </p>
               </div>
               <button
@@ -514,7 +529,7 @@ export default function AdminPage() {
           </div>
         )}
 
-        {/* 나머지 탭들 */}
+        {/* 나머지 탭 생략 없이 전체 유지 */}
         {activeTab === "orders" && (
           <div className="animate-in fade-in slide-in-from-bottom-4">
             <div className="flex justify-between items-center mb-8">
