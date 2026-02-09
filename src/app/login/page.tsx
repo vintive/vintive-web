@@ -29,7 +29,7 @@ export default function LoginPage() {
           },
         });
         if (error) throw error;
-        alert("회원가입 완료! 로그인을 진행해 주세요.");
+        alert("가입 신청 완료! 로그인해 주세요.");
         setIsSignUp(false);
       } else {
         const { error } = await supabase.auth.signInWithPassword({
@@ -37,7 +37,6 @@ export default function LoginPage() {
           password,
         });
         if (error) throw error;
-        // 🚀 로그인 성공 시 replace를 사용하여 뒤로가기 방지
         router.replace("/admin");
       }
     } catch (err: any) {
@@ -48,28 +47,26 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#0f172a] flex items-center justify-center p-4">
-      <div className="max-w-md w-full bg-[#1e293b] rounded-[40px] shadow-2xl p-10 border border-slate-700 animate-in zoom-in-95 duration-500">
-        <div className="text-center mb-10 text-white">
-          <h1 className="text-4xl font-black text-blue-500 mb-2 tracking-tighter">
+    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+      <div className="max-w-md w-full bg-white rounded-[40px] shadow-xl p-10 border border-slate-200">
+        <div className="text-center mb-10">
+          <h1 className="text-4xl font-black text-blue-600 mb-2 tracking-tighter">
             Vintive.
           </h1>
-          <p className="text-slate-400 font-bold">
-            {isSignUp ? "무료 입점 신청" : "마스터 계정 로그인"}
+          <p className="text-slate-900 font-bold">
+            {isSignUp ? "입점 신청" : "마스터 로그인"}
           </p>
         </div>
 
-        <form onSubmit={handleAuth} className="space-y-5">
+        <form onSubmit={handleAuth} className="space-y-4">
           {isSignUp && (
-            <div className="space-y-4">
+            <div className="space-y-4 animate-in fade-in">
               <div>
-                <label className="block text-[10px] font-black text-slate-500 mb-1 px-1 uppercase">
-                  Shop Name
+                <label className="text-xs font-bold text-slate-500 block mb-1">
+                  상호명
                 </label>
                 <input
-                  type="text"
-                  className="w-full p-4 bg-slate-800 border border-slate-700 rounded-2xl text-white font-bold outline-none focus:border-blue-500"
-                  placeholder="가게 이름"
+                  className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-slate-900"
                   value={shopName}
                   onChange={(e) => setShopName(e.target.value)}
                   required
@@ -77,17 +74,15 @@ export default function LoginPage() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <input
-                  type="text"
-                  className="w-full p-4 bg-slate-800 border border-slate-700 rounded-2xl text-white font-bold"
+                  className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-slate-900"
                   placeholder="성함"
                   value={ownerName}
                   onChange={(e) => setOwnerName(e.target.value)}
                   required
                 />
                 <input
-                  type="tel"
-                  className="w-full p-4 bg-slate-800 border border-slate-700 rounded-2xl text-white font-bold"
-                  placeholder="010-..."
+                  className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-slate-900"
+                  placeholder="연락처"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   required
@@ -96,27 +91,24 @@ export default function LoginPage() {
             </div>
           )}
           <div>
-            <label className="block text-[10px] font-black text-slate-500 mb-1 px-1 uppercase">
-              Email
+            <label className="text-xs font-bold text-slate-500 block mb-1">
+              이메일
             </label>
             <input
               type="email"
-              className="w-full p-4 bg-slate-800 border border-slate-700 rounded-2xl text-white font-bold outline-none focus:border-blue-500"
-              placeholder="admin@vintive.com"
+              className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-slate-900"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
             />
           </div>
           <div>
-            <label className="block text-[10px] font-black text-slate-500 mb-1 px-1 uppercase">
-              Password
+            <label className="text-xs font-bold text-slate-500 block mb-1">
+              비밀번호
             </label>
-            {/* 🛠️ underline 속성 제거 완료 */}
             <input
               type="password"
-              className="w-full p-4 bg-slate-800 border border-slate-700 rounded-2xl text-white font-bold outline-none focus:border-blue-500"
-              placeholder="••••••••"
+              className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-slate-900"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
@@ -125,10 +117,10 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-5 bg-blue-600 hover:bg-blue-500 active:scale-95 text-white rounded-3xl font-black shadow-xl transition-all flex items-center justify-center gap-2 mt-4 text-lg"
+            className="w-full py-5 bg-slate-900 text-white rounded-2xl font-black shadow-lg hover:bg-black transition-all mt-4"
           >
             {loading ? (
-              <Loader2 className="animate-spin" />
+              <Loader2 className="animate-spin mx-auto" />
             ) : isSignUp ? (
               "신청하기"
             ) : (
@@ -136,15 +128,12 @@ export default function LoginPage() {
             )}
           </button>
         </form>
-
-        <div className="mt-8 text-center border-t border-slate-700 pt-6">
+        <div className="mt-6 text-center">
           <button
             onClick={() => setIsSignUp(!isSignUp)}
-            className="text-sm font-bold text-slate-400 hover:text-white transition-colors underline underline-offset-8"
+            className="text-sm font-bold text-slate-500 hover:text-blue-600 underline"
           >
-            {isSignUp
-              ? "계정이 이미 있으신가요? 로그인"
-              : "아직 계정이 없으신가요? 입점 신청"}
+            {isSignUp ? "로그인하기" : "회원가입"}
           </button>
         </div>
       </div>

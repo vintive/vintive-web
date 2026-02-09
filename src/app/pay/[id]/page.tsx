@@ -3,184 +3,258 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
 import { useParams } from "next/navigation";
-import { Check, Search, Loader2, Clock } from "lucide-react";
-import DaumPostcodeEmbed from "react-daum-postcode";
+import { Check, Search, Loader2, Clock, X } from "lucide-react";
+import DaumPostcodeEmbed from "react-daum-postcode"; // ✅ 주소검색 복구
 
 export default function PayPage() {
   const params = useParams();
   const productId = params.id;
 
   const [product, setProduct] = useState<any>(null);
-  const [ownerProfile, setOwnerProfile] = useState<any>(null); // 👈 사장님 정보
+  const [owner, setOwner] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [isAddressOpen, setIsAddressOpen] = useState(false); // 주소창 상태
 
-  // 폼 상태... (전화번호 하이픈 로직 포함)
-  const [buyerName, setBuyerName] = useState("");
-  const [buyerPhone, setBuyerPhone] = useState("");
-  const [address, setAddress] = useState("");
-  const [detailAddress, setDetailAddress] = useState("");
+  const [form, setForm] = useState({
+    name: "",
+    phone: "",
+    address: "",
+    detail: "",
+    depositor: "",
+  });
+  const [isSame, setIsSame] = useState(true);
 
   useEffect(() => {
-    fetchData();
-  }, [productId]);
-
-  const fetchData = async () => {
-    const { data: pData } = await supabase
-      .from("product_slots")
-      .select("*")
-      .eq("id", productId)
-      .single();
-    if (pData) {
-      setProduct(pData);
-      // 사장님 계좌정보 가져오기
-      const { data: profData } = await supabase
+    const load = async () => {
+      const { data: p } = await supabase
+        .from("product_slots")
+        .select("*")
+        .eq("id", productId)
+        .single();
+      if (!p) return alert("상품 없음");
+      setProduct(p);
+      const { data: o } = await supabase
         .from("profiles")
         .select("*")
-        .eq("id", pData.owner_id)
+        .eq("id", p.owner_id)
         .single();
-      if (profData) setOwnerProfile(profData);
-    }
-    setLoading(false);
+      setOwner(o);
+      setLoading(false);
+    };
+    load();
+  }, [productId]);
+
+  const handleAddress = (data: any) => {
+    setForm({ ...form, address: data.address });
+    setIsAddressOpen(false);
   };
 
-  const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhone = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value.replace(/[^0-9]/g, "");
-    let formatted =
+    let fmt =
       raw.length < 4
         ? raw
         : raw.length < 8
           ? `${raw.slice(0, 3)}-${raw.slice(3)}`
           : `${raw.slice(0, 3)}-${raw.slice(3, 7)}-${raw.slice(7, 11)}`;
-    if (formatted.length <= 13) setBuyerPhone(formatted);
+    if (fmt.length <= 13) setForm({ ...form, phone: fmt });
   };
 
-  const handlePayment = async () => {
-    const { error } = await supabase.from("orders").insert({
-      owner_id: product.owner_id, // 사장님 아이디 매칭
-      product_name: product.name,
-      buyer_name: buyerName,
-      buyer_phone: buyerPhone,
-      address,
-      detail_address: detailAddress,
-      total_price: product.price,
-      depositor_name: buyerName,
-      status: "pending",
-    });
-    if (!error) {
-      await supabase
-        .from("product_slots")
-        .update({ status: "sold_out" })
-        .eq("id", productId);
-      setIsSuccess(true);
+  const handlePay = async () => {
+    if (!form.name || !form.phone || !form.address)
+      return alert("정보를 모두 입력해주세요.");
+    if (confirm("주문하시겠습니까?")) {
+      const { error } = await supabase.from("orders").insert({
+        owner_id: product.owner_id, // ⚠️ 관리자 페이지 연동 핵심
+        product_name: product.name,
+        buyer_name: form.name,
+        buyer_phone: form.phone,
+        address: form.address,
+        detail_address: form.detail,
+        depositor_name: isSame ? form.name : form.depositor,
+        total_price: product.price,
+        status: "pending",
+      });
+      if (!error) {
+        await supabase
+          .from("product_slots")
+          .update({ status: "sold_out" })
+          .eq("id", productId);
+        setIsSuccess(true);
+      } else {
+        alert("주문 실패: " + error.message);
+      }
     }
   };
 
-  if (loading || !product || !ownerProfile)
+  if (loading || !product || !owner)
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <Loader2 className="animate-spin" />
+      <div className="min-h-screen flex items-center justify-center bg-white">
+        <Loader2 className="animate-spin text-black" />
       </div>
     );
 
   if (isSuccess) {
     return (
-      <div className="min-h-screen bg-white flex flex-col items-center justify-center p-6 text-center">
+      <div className="min-h-screen bg-white flex flex-col items-center justify-center p-6 text-center animate-in fade-in">
         <div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mb-6">
-          <Check className="text-green-600" size={40} />
+          <Check size={40} className="text-green-600" />
         </div>
-        <h1 className="text-2xl font-bold mb-2">주문 완료!</h1>
-        <p className="text-slate-500 mb-8">
-          {ownerProfile.shop_name}을 이용해주셔서 감사합니다.
+        {/* ✅ 문구 수정됨 */}
+        <h1 className="text-2xl font-black text-slate-900 mb-2">
+          주문이 접수되었습니다!
+        </h1>
+        <p className="text-slate-500 mb-8 font-medium">
+          꼼꼼히 포장해서 빠르게 보내드릴게요.
+          <br />
+          이용해 주셔서 감사합니다.
         </p>
-        <div className="w-full max-w-sm bg-slate-50 p-6 rounded-2xl text-left space-y-3">
-          <div className="flex justify-between">
-            <span>입금액</span>
-            <span className="font-bold text-blue-600">
+
+        <div className="bg-slate-50 p-6 rounded-2xl w-full max-w-sm mb-8 text-left border border-slate-100">
+          <div className="flex justify-between mb-2">
+            <span className="text-slate-500 font-bold">상품명</span>
+            <span className="font-black text-slate-900">{product.name}</span>
+          </div>
+          <div className="flex justify-between mb-2">
+            <span className="text-slate-500 font-bold">입금액</span>
+            <span className="font-black text-blue-600">
               {product.price.toLocaleString()}원
             </span>
           </div>
-          <div className="flex justify-between text-sm">
-            <span>입금계좌</span>
-            <span className="font-bold">
-              {ownerProfile.bank_name} {ownerProfile.bank_account}
+          <div className="flex justify-between">
+            <span className="text-slate-500 font-bold">입금계좌</span>
+            <span className="font-bold text-slate-900">
+              {owner.bank_name} {owner.bank_account}
             </span>
           </div>
-          <div className="flex justify-between text-sm">
-            <span>예금주</span>
-            <span className="font-bold">{ownerProfile.account_holder}</span>
-          </div>
         </div>
-        <p className="mt-8 text-xs text-slate-400">
+        <div className="text-slate-400 text-xs font-bold">
           화면 상단의 X를 눌러 창을 닫아주세요.
-        </p>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-24">
-      <div className="bg-red-600 text-white p-3 text-center font-bold">
-        ⏱️ 15분 타임어택 결제 대기중
+    <div className="min-h-screen bg-white text-slate-900 pb-20">
+      <div className="bg-red-600 text-white p-3 text-center font-bold sticky top-0 z-10">
+        ⏱️ 타임어택 결제 진행중
       </div>
-      <div className="max-w-lg mx-auto p-4 space-y-4">
-        <section className="bg-white p-4 rounded-2xl shadow-sm">
-          <h2 className="font-bold mb-4">주문 상품</h2>
+
+      {/* 주소 검색 모달 */}
+      {isAddressOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-white w-full max-w-md rounded-2xl overflow-hidden relative h-[500px]">
+            <button
+              onClick={() => setIsAddressOpen(false)}
+              className="absolute top-2 right-2 p-2"
+            >
+              <X />
+            </button>
+            <DaumPostcodeEmbed
+              onComplete={handleAddress}
+              style={{ height: "100%" }}
+            />
+          </div>
+        </div>
+      )}
+
+      <div className="max-w-lg mx-auto p-5 space-y-4">
+        {/* 상품 정보 (검정 글씨 적용) */}
+        <section className="border border-slate-200 rounded-2xl p-5 shadow-sm">
+          <h3 className="font-bold text-slate-400 text-xs mb-2">주문 상품</h3>
           <div className="flex gap-4 items-center">
-            <div className="w-16 h-16 bg-slate-100 rounded-lg overflow-hidden">
-              <img
-                src={product.image_url}
-                className="w-full h-full object-cover"
-              />
+            <div className="w-16 h-16 bg-slate-100 rounded-lg overflow-hidden border border-slate-200">
+              {product.image_url && (
+                <img
+                  src={product.image_url}
+                  className="w-full h-full object-cover"
+                />
+              )}
             </div>
             <div>
-              <p className="font-bold">{product.name}</p>
-              <p className="text-sm text-slate-400">사이즈: {product.size}</p>
+              <p className="font-black text-lg text-slate-900">
+                {product.name}
+              </p>
+              <p className="text-sm text-slate-500 font-bold">
+                {product.size} / {product.price.toLocaleString()}원
+              </p>
             </div>
           </div>
         </section>
 
-        {/* 배송지 입력 폼... (기존 하이픈 로직 포함하여 유지) */}
-        <section className="bg-white p-4 rounded-2xl shadow-sm space-y-3">
+        <section className="space-y-3">
           <input
-            className="w-full p-3 border rounded-xl"
+            className="w-full p-4 border border-slate-200 rounded-xl font-bold placeholder:text-slate-300 text-slate-900"
             placeholder="받는 분 성함"
-            value={buyerName}
-            onChange={(e) => setBuyerName(e.target.value)}
+            value={form.name}
+            onChange={(e) => setForm({ ...form, name: e.target.value })}
           />
           <input
-            className="w-full p-3 border rounded-xl"
-            placeholder="연락처 (010-0000-0000)"
-            value={buyerPhone}
-            onChange={handlePhoneChange}
+            className="w-full p-4 border border-slate-200 rounded-xl font-bold placeholder:text-slate-300 text-slate-900"
+            placeholder="연락처"
+            value={form.phone}
+            onChange={handlePhone}
           />
+          <div className="flex gap-2">
+            <input
+              className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900"
+              placeholder="주소"
+              value={form.address}
+              readOnly
+              onClick={() => setIsAddressOpen(true)}
+            />
+            <button
+              onClick={() => setIsAddressOpen(true)}
+              className="bg-slate-900 text-white px-4 rounded-xl font-bold shrink-0"
+            >
+              검색
+            </button>
+          </div>
           <input
-            className="w-full p-3 border rounded-xl"
-            placeholder="주소"
-            value={address}
-            readOnly
-          />
-          <input
-            className="w-full p-3 border rounded-xl"
+            className="w-full p-4 border border-slate-200 rounded-xl font-bold placeholder:text-slate-300 text-slate-900"
             placeholder="상세주소"
-            value={detailAddress}
-            onChange={(e) => setDetailAddress(e.target.value)}
+            value={form.detail}
+            onChange={(e) => setForm({ ...form, detail: e.target.value })}
           />
         </section>
 
-        <section className="bg-white p-5 rounded-2xl shadow-sm">
-          <p className="text-xs text-slate-400 mb-1">무통장 입금 계좌</p>
-          <p className="text-lg font-bold">
-            {ownerProfile.bank_name} {ownerProfile.bank_account}
+        <section className="bg-blue-50 p-5 rounded-2xl border border-blue-100">
+          <p className="text-xs font-bold text-blue-500 mb-1">
+            무통장 입금 계좌
           </p>
-          <p className="text-sm text-slate-500">
-            예금주: {ownerProfile.account_holder}
+          <p className="text-xl font-black text-slate-900">
+            {owner.bank_name} {owner.bank_account}
+          </p>
+          <p className="text-sm font-bold text-slate-500 mt-1">
+            예금주: {owner.account_holder}
           </p>
         </section>
+
+        <div className="flex items-center gap-2 mb-4">
+          <input
+            type="checkbox"
+            checked={isSame}
+            onChange={(e) => setIsSame(e.target.checked)}
+            className="w-5 h-5"
+          />
+          <span className="font-bold text-slate-700">
+            주문자와 입금자가 같아요
+          </span>
+        </div>
+        {!isSame && (
+          <input
+            className="w-full p-4 border border-slate-200 rounded-xl font-bold mb-4"
+            placeholder="입금자 성함"
+            value={form.depositor}
+            onChange={(e) => setForm({ ...form, depositor: e.target.value })}
+          />
+        )}
 
         <button
-          onClick={handlePayment}
-          className="w-full py-4 bg-blue-600 text-white rounded-xl font-bold fixed bottom-4 left-0 max-w-lg mx-auto right-0 shadow-xl"
+          onClick={handlePay}
+          className="w-full py-5 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl font-black text-lg shadow-xl sticky bottom-4"
         >
           결제하기
         </button>
