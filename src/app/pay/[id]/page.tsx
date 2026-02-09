@@ -39,17 +39,17 @@ export default function PaymentPage() {
   const [zonecode, setZonecode] = useState("");
   const [detailAddress, setDetailAddress] = useState("");
 
-  // ✅ 체크박스 상태 (기본값: 해제)
+  // ✅ 체크박스 상태
   const [isAgreed, setIsAgreed] = useState(false);
 
   useEffect(() => {
-    // 부트페이 스크립트
+    // 부트페이 스크립트 로드
     const bootpayScript = document.createElement("script");
     bootpayScript.src = "https://js.bootpay.co.kr/bootpay-4.3.4.min.js";
     bootpayScript.async = true;
     document.body.appendChild(bootpayScript);
 
-    // 다음 주소 검색 스크립트
+    // 다음 주소 검색 스크립트 로드
     const daumScript = document.createElement("script");
     daumScript.src =
       "//t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js";
@@ -112,7 +112,7 @@ export default function PaymentPage() {
 
   // 📞 연락처 자동 포맷팅 (숫자만 + 하이픈)
   const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const raw = e.target.value.replace(/[^0-9]/g, ""); // 숫자만 남기기
+    const raw = e.target.value.replace(/[^0-9]/g, "");
     let formatted = raw;
     if (raw.length < 4) formatted = raw;
     else if (raw.length < 8) formatted = `${raw.slice(0, 3)}-${raw.slice(3)}`;
@@ -124,7 +124,9 @@ export default function PaymentPage() {
 
   const handleAddressSearch = () => {
     if (!window.daum || !window.daum.Postcode)
-      return alert("주소 검색 서비스를 불러오는 중입니다.");
+      return alert(
+        "주소 검색 서비스를 불러오는 중입니다. 잠시 후 다시 시도해주세요.",
+      );
     new window.daum.Postcode({
       oncomplete: function (data: any) {
         setAddress(data.address);
@@ -134,23 +136,36 @@ export default function PaymentPage() {
   };
 
   const handlePayment = async () => {
+    // 1. 부트페이 로딩 확인
     if (!window.Bootpay)
-      return alert("결제 시스템을 로딩 중입니다. 잠시만 기다려주세요.");
+      return alert("결제 시스템을 로딩 중입니다. 1초 뒤 다시 눌러주세요.");
+
+    // 2. 필수 입력값 확인
     if (!buyerName || !buyerPhone || !address || !detailAddress)
       return alert("배송 정보를 모두 입력해주세요.");
 
-    // ✅ 체크박스 필수 확인
+    // 3. 체크박스 확인
     if (!isAgreed) {
       alert("안내사항을 확인 후 체크 부탁드립니다.");
+      return;
+    }
+
+    // 4. 앱 아이디 확인 (가장 중요한 부분!)
+    const appId = process.env.NEXT_PUBLIC_BOOTPAY_APP_ID;
+    if (!appId) {
+      alert(
+        "❌ 관리자 설정 오류: Bootpay App ID가 설정되지 않았습니다.\n.env.local 파일을 확인해주세요.",
+      );
       return;
     }
 
     if (isExpired) return alert("결제 시간이 만료되었습니다.");
 
     try {
+      // 5. 결제 요청 시작
       const response = await window.Bootpay.requestPayment({
-        application_id: process.env.NEXT_PUBLIC_BOOTPAY_APP_ID,
-        price: product.price,
+        application_id: appId,
+        price: Number(product.price), // 숫자형으로 확실하게 변환
         order_name: product.name,
         order_id: `ORDER_${Date.now()}`,
         pg: "다날",
@@ -163,10 +178,12 @@ export default function PaymentPage() {
         extra: { open_type: "iframe", card_quota: "0,2,3", escrow: false },
       });
 
-      // ✅ 결제 완료 시 로직 (DB저장 -> 성공화면 전환)
+      // 6. 결제 완료 처리
       if (response.event === "done") {
-        setLoading(true);
-        await supabase.from("orders").insert({
+        setLoading(true); // 로딩 표시
+
+        // DB에 주문 정보 저장
+        const { error } = await supabase.from("orders").insert({
           product_id: product.id,
           owner_id: product.owner_id,
           buyer_name: buyerName,
@@ -177,16 +194,26 @@ export default function PaymentPage() {
           product_name: product.name,
           payment_id: response.data.receipt_id,
         });
+
+        if (error) {
+          alert("주문 저장 중 오류가 발생했습니다: " + error.message);
+          setLoading(false);
+          return;
+        }
+
+        // 상품 상태 품절로 변경
         await supabase
           .from("product_slots")
           .update({ status: "sold_out" })
           .eq("id", product.id);
 
         setLoading(false);
-        setIsSuccess(true); // 성공 화면으로 전환
+        setIsSuccess(true); // 🎉 성공 화면으로 전환!
       }
     } catch (e: any) {
-      console.log(e.message);
+      // 🚨 에러 발생 시 무조건 알림창 띄움
+      console.error(e);
+      alert(`결제 요청 중 오류가 발생했습니다.\n\n오류 내용: ${e.message}`);
       setLoading(false);
     }
   };
@@ -209,7 +236,6 @@ export default function PaymentPage() {
           <h1 className="text-2xl font-black text-slate-900 mb-2">
             주문이 접수되었습니다.
           </h1>
-          {/* 문구 수정: 빈티브을 -> 빈티브를 */}
           <p className="text-slate-500 font-bold mb-8">
             꼼꼼히 포장해서 빠르게 보내드릴게요!
           </p>
@@ -226,7 +252,7 @@ export default function PaymentPage() {
           </div>
 
           <button
-            onClick={() => router.replace("/")} // 필요시 '/admin' 등으로 변경 가능
+            onClick={() => router.replace("/")}
             className="w-full py-5 bg-slate-900 text-white rounded-2xl font-black text-lg hover:bg-black transition-all"
           >
             확인
@@ -275,7 +301,7 @@ export default function PaymentPage() {
         {/* 2. 배송 정보 입력 폼 */}
         <div className="space-y-3 mb-6">
           <input
-            placeholder="받는 분 성함"
+            placeholder="받는 분 성함 (입금자명과 동일한지 확인)"
             className="w-full p-4 bg-white border border-slate-200 rounded-xl font-bold text-slate-900 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all placeholder:text-slate-300"
             value={buyerName}
             onChange={(e) => setBuyerName(e.target.value)}
@@ -311,7 +337,7 @@ export default function PaymentPage() {
           />
         </div>
 
-        {/* 3. 입금 계좌 정보 */}
+        {/* 3. 무통장 입금 계좌 정보 */}
         {profile && (
           <div className="bg-[#EBF5FF] p-6 rounded-2xl border border-blue-100 mb-6 text-center">
             <p className="text-xs font-bold text-blue-500 mb-2">입금 계좌</p>
@@ -325,7 +351,7 @@ export default function PaymentPage() {
           </div>
         )}
 
-        {/* 4. 체크박스: 왼쪽 정렬 + 크게 + 필수 */}
+        {/* 4. 체크박스 */}
         <div
           className="flex items-start gap-3 mb-8 cursor-pointer group"
           onClick={() => setIsAgreed(!isAgreed)}
