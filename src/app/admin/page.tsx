@@ -260,7 +260,15 @@ export default function AdminPage() {
     const ws = XLSX.utils.json_to_sheet(data);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Orders");
-    XLSX.writeFile(wb, `주문내역.xlsx`);
+
+    // 📅 날짜 생성 로직 (YYMMDD 형식)
+    const date = new Date();
+    const year = String(date.getFullYear()).slice(2); // 2026 -> 26
+    const month = String(date.getMonth() + 1).padStart(2, "0"); // 2 -> 02
+    const day = String(date.getDate()).padStart(2, "0"); // 9 -> 09
+    const fileName = `주문내역_${year}${month}${day}.xlsx`; // 주문내역_260209.xlsx
+
+    XLSX.writeFile(wb, fileName);
   };
 
   if (loading || !profile)
