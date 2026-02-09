@@ -85,7 +85,7 @@ export default function PaymentPage() {
     const { data, error } = await supabase
       .from("product_slots")
       .select("*, profiles(*)")
-      .eq("id", productId)
+      .eq("payment_key", productId) // 👈 id 대신 payment_key로 검색!
       .single();
 
     if (error || !data) {

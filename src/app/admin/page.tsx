@@ -103,7 +103,8 @@ export default function AdminPage() {
     if (product.status === "sold_out")
       return alert("이미 판매가 완료된 상품입니다.");
     if (!confirm(`'${product.name}'의 결제 링크를 복사하시겠습니까?`)) return;
-    const link = `${window.location.origin}/pay/${product.id}`;
+    // id 대신 payment_key를 사용합니다.
+    const link = `${window.location.origin}/pay/${product.payment_key}`;
     try {
       await navigator.clipboard.writeText(link);
       await supabase
