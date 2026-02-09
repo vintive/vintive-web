@@ -199,7 +199,7 @@ export default function PaymentPage() {
         {/* 2. 배송 정보 입력 폼 */}
         <div className="space-y-3 mb-6">
           <input
-            placeholder="받는 분 성함"
+            placeholder="주문자명"
             className="w-full p-4 bg-white border border-slate-200 rounded-xl font-bold text-slate-900 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all placeholder:text-slate-300"
             value={buyerName}
             onChange={(e) => setBuyerName(e.target.value)}
@@ -259,7 +259,8 @@ export default function PaymentPage() {
             <Square className="text-slate-300" size={20} />
           )}
           <span className="text-sm font-bold text-slate-700">
-            주문자와 입금자가 같아요(다를 경우 확인이 어려워요!)
+            원활한 확인을 위해 [주문자명]과 [입금자명]을 동일하게 입력해 주세요.
+            입금자명이 주문자명과 다를 경우 확인이 늦어질 수 있습니다.
           </span>
         </div>
 
