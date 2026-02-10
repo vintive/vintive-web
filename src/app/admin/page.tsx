@@ -8,22 +8,17 @@ import {
   PackagePlus,
   Truck,
   Settings,
-  Power,
-  PowerOff,
   LogOut,
   Download,
   ChevronDown,
   Image as ImageIcon,
   Loader2,
-  Store,
-  Banknote,
-  User,
-  Hash,
-  Edit,
   Menu,
   X,
   CheckSquare,
   Square,
+  Send,
+  PackageCheck,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 
@@ -31,9 +26,17 @@ export default function AdminPage() {
   const router = useRouter();
   const [user, setUser] = useState<any>(null);
   const [profile, setProfile] = useState<any>(null);
+
+  // 메인 메뉴 탭
   const [activeTab, setActiveTab] = useState<
     "dashboard" | "register" | "orders" | "settings"
   >("dashboard");
+
+  // 🟢 대시보드 내부 탭 (전체 / 판매중 / 배송준비 / 발송완료)
+  const [dashboardTab, setDashboardTab] = useState<
+    "all" | "active" | "paid" | "shipped"
+  >("all");
+
   const [courierType, setCourierType] = useState<
     "CJ" | "POST" | "ROSEN" | "LOTTE" | "HANJIN" | "GENERAL"
   >("CJ");
@@ -41,14 +44,10 @@ export default function AdminPage() {
   const [products, setProducts] = useState<any[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-
-  // 📱 모바일 메뉴 상태
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-
-  // ✅ 주문 관리 체크박스 상태 (선택된 주문 ID들 저장)
   const [selectedOrderIds, setSelectedOrderIds] = useState<number[]>([]);
 
-  // 폼 상태
+  // 상품 등록 폼
   const [form, setForm] = useState({
     id: null,
     slot_number: "",
@@ -89,7 +88,7 @@ export default function AdminPage() {
 
   const fetchData = async (uid: string) => {
     setLoading(true);
-    // 상품 번호(slot_number) 순서대로 정렬
+    // 상품과 주문 데이터를 모두 가져옴
     const { data: p } = await supabase
       .from("product_slots")
       .select("*")
@@ -100,19 +99,47 @@ export default function AdminPage() {
       .select("*")
       .eq("owner_id", uid)
       .order("created_at", { ascending: false });
+
     if (p) setProducts(p);
     if (o) setOrders(o);
     setLoading(false);
+  };
+
+  // 📦 [주문 관리] 선택 발송 처리 (핵심 기능!)
+  const handleShipment = async () => {
+    if (selectedOrderIds.length === 0)
+      return alert("발송 처리할 주문을 선택해주세요.");
+    if (
+      !confirm(
+        `선택한 ${selectedOrderIds.length}건을 '발송 완료' 처리하시겠습니까?\n(대시보드의 [발송 완료] 탭으로 이동됩니다)`,
+      )
+    )
+      return;
+
+    setLoading(true);
+    try {
+      const { error } = await supabase
+        .from("orders")
+        .update({ status: "shipped" }) // 상태를 'shipped'로 변경
+        .in("id", selectedOrderIds);
+
+      if (error) throw error;
+
+      alert("✅ 발송 처리 완료!");
+      setSelectedOrderIds([]); // 선택 해제
+      fetchData(user.id); // 데이터 새로고침
+    } catch (e: any) {
+      alert("오류 발생: " + e.message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const copyLink = async (product: any) => {
     if (product.status === "sold_out")
       return alert("이미 판매가 완료된 상품입니다.");
     if (!confirm(`'${product.name}'의 결제 링크를 복사하시겠습니까?`)) return;
-
-    // ✅ UUID(payment_key)를 사용한 보안 링크 복사 유지
     const link = `${window.location.origin}/pay/${product.payment_key}`;
-
     try {
       await navigator.clipboard.writeText(link);
       await supabase
@@ -126,6 +153,7 @@ export default function AdminPage() {
     }
   };
 
+  // ... (상품 등록/수정 로직 기존 유지) ...
   const handleEditProduct = (product: any) => {
     setForm({
       id: product.id,
@@ -146,12 +174,10 @@ export default function AdminPage() {
     const file = e.target.files?.[0];
     if (file) {
       const sizeInMB = (file.size / (1024 * 1024)).toFixed(2);
-      if (Number(sizeInMB) > 10) {
-        alert(
-          `❌ 파일이 너무 큽니다 (${sizeInMB}MB).\n10MB 이하의 이미지만 가능합니다.`,
+      if (Number(sizeInMB) > 10)
+        return alert(
+          `❌ 파일이 너무 큽니다 (${sizeInMB}MB).\n10MB 이하만 가능합니다.`,
         );
-        return;
-      }
       setFileSize(`${sizeInMB} MB`);
       setImageFile(file);
       setPreviewUrl(URL.createObjectURL(file));
@@ -174,33 +200,28 @@ export default function AdminPage() {
           .getPublicUrl(fileName);
         imageUrl = data.publicUrl;
       }
-
+      const payload = {
+        name: form.name,
+        size: form.size,
+        price: Number(form.price),
+        stock_qty: Number(form.stock_qty),
+        description: form.description,
+        image_url: imageUrl,
+      };
       if (isEditing) {
         const { error } = await supabase
           .from("product_slots")
-          .update({
-            name: form.name,
-            size: form.size,
-            price: Number(form.price),
-            stock_qty: Number(form.stock_qty),
-            description: form.description,
-            image_url: imageUrl,
-          })
+          .update(payload)
           .eq("id", form.id);
         if (error) throw error;
-        alert("상품이 수정되었습니다!");
+        alert("상품 수정 완료!");
         setIsEditing(false);
       } else {
         const { error } = await supabase.from("product_slots").insert({
           owner_id: user.id,
           slot_number: Number(form.slot_number),
-          name: form.name,
-          size: form.size,
-          price: Number(form.price),
-          stock_qty: Number(form.stock_qty),
-          description: form.description,
           status: "active",
-          image_url: imageUrl,
+          ...payload,
         });
         if (error) throw error;
         alert("상품 등록 완료!");
@@ -220,16 +241,13 @@ export default function AdminPage() {
       fetchData(user.id);
       setActiveTab("dashboard");
     } catch (e: any) {
-      if (e.message.includes("Bucket not found"))
-        alert(
-          '❌ [오류] Supabase 저장소가 없습니다.\nStorage 메뉴에서 "product-images" 라는 Public Bucket을 만들어주세요!',
-        );
-      else alert(e.message);
+      alert(e.message);
     } finally {
       setUploading(false);
     }
   };
 
+  // 다음 슬롯 번호 계산 (기존 유지)
   useEffect(() => {
     if (activeTab === "register" && user && !isEditing) {
       const getNext = async () => {
@@ -246,13 +264,11 @@ export default function AdminPage() {
     }
   }, [activeTab, isEditing]);
 
-  // ✅ 엑셀 다운로드 (체크된 것만)
+  // 엑셀 다운로드 (기존 유지)
   const downloadExcel = () => {
     const targets = orders.filter((o) => selectedOrderIds.includes(o.id));
-
     if (targets.length === 0)
       return alert("다운로드할 주문을 1개 이상 체크해주세요!");
-
     let data = [];
     if (courierType === "CJ") {
       data = targets.map((o) => ({
@@ -274,23 +290,49 @@ export default function AdminPage() {
     const ws = XLSX.utils.json_to_sheet(data);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Orders");
-
     const date = new Date();
     const fileName = `주문내역_${String(date.getFullYear()).slice(2)}${String(date.getMonth() + 1).padStart(2, "0")}${String(date.getDate()).padStart(2, "0")}.xlsx`;
     XLSX.writeFile(wb, fileName);
   };
 
-  // ✅ 체크박스 전체 선택/해제 로직
   const toggleAllOrders = () => {
     if (selectedOrderIds.length === orders.length) setSelectedOrderIds([]);
     else setSelectedOrderIds(orders.map((o) => o.id));
   };
-
-  // ✅ 개별 체크박스 토글 로직
   const toggleOrder = (id: number) => {
     if (selectedOrderIds.includes(id))
       setSelectedOrderIds((prev) => prev.filter((i) => i !== id));
     else setSelectedOrderIds((prev) => [...prev, id]);
+  };
+
+  // 🔍 [대시보드 필터링 로직]
+  // 상품 상태와 주문 상태를 조합해서 탭별로 보여줄 상품을 거릅니다.
+  const filteredProducts = products.filter((p) => {
+    // 해당 상품의 주문 정보 찾기
+    const order = orders.find((o) => o.product_id === p.id);
+    const orderStatus = order?.status || "paid"; // 기본값 paid
+
+    if (dashboardTab === "all") return true;
+    if (dashboardTab === "active") return p.status === "active"; // 판매중
+    if (dashboardTab === "paid")
+      return p.status === "sold_out" && orderStatus !== "shipped"; // 배송 준비 (품절인데 아직 발송 안 함)
+    if (dashboardTab === "shipped")
+      return p.status === "sold_out" && orderStatus === "shipped"; // 발송 완료 (품절이고 발송함)
+    return true;
+  });
+
+  // 탭별 카운트 계산
+  const counts = {
+    all: products.length,
+    active: products.filter((p) => p.status === "active").length,
+    paid: products.filter((p) => {
+      const o = orders.find((od) => od.product_id === p.id);
+      return p.status === "sold_out" && o?.status !== "shipped";
+    }).length,
+    shipped: products.filter((p) => {
+      const o = orders.find((od) => od.product_id === p.id);
+      return p.status === "sold_out" && o?.status === "shipped";
+    }).length,
   };
 
   if (loading || !profile)
@@ -302,7 +344,7 @@ export default function AdminPage() {
 
   return (
     <div className="flex min-h-screen bg-slate-50 text-slate-900 font-sans">
-      {/* 📱 모바일 헤더 */}
+      {/* 모바일 헤더 */}
       <div className="md:hidden fixed top-0 left-0 w-full bg-white border-b border-slate-200 z-50 p-4 flex justify-between items-center shadow-sm">
         <h1 className="text-xl font-black text-blue-600 tracking-tighter">
           Vintive.
@@ -321,7 +363,7 @@ export default function AdminPage() {
         />
       )}
 
-      {/* 🖥️ 사이드바 (기존 유지) */}
+      {/* 사이드바 */}
       <aside
         className={`fixed top-0 left-0 h-full bg-white border-r border-slate-200 flex flex-col shadow-sm z-50 transition-transform duration-300 w-64 p-6 ${isMobileMenuOpen ? "translate-x-0" : "-translate-x-full"} md:translate-x-0 md:static md:flex`}
       >
@@ -395,7 +437,7 @@ export default function AdminPage() {
       <main className="flex-1 p-4 md:p-10 overflow-y-auto mt-16 md:mt-0 w-full">
         {activeTab === "dashboard" && (
           <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
-            <div className="mb-8">
+            <div className="mb-6">
               <h2 className="text-2xl md:text-3xl font-black text-slate-900">
                 {profile.shop_name}
               </h2>
@@ -404,74 +446,30 @@ export default function AdminPage() {
               </p>
             </div>
 
-            {/* 📱 모바일: 카드형 (번호 분리 및 No. 제거) */}
-            <div className="space-y-4 md:hidden">
-              {products.map((p) => (
-                <div
-                  key={p.id}
-                  className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-start gap-4"
+            {/* 🟢 대시보드 탭 (신규 기능) */}
+            <div className="flex gap-2 mb-6 overflow-x-auto pb-2 scrollbar-hide">
+              {[
+                { id: "all", label: "전체 보기", count: counts.all },
+                { id: "active", label: "판매 중", count: counts.active },
+                { id: "paid", label: "배송 준비", count: counts.paid },
+                { id: "shipped", label: "발송 완료", count: counts.shipped },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  onClick={() => setDashboardTab(tab.id as any)}
+                  className={`px-5 py-2.5 rounded-full font-bold text-sm whitespace-nowrap transition-all ${dashboardTab === tab.id ? "bg-slate-900 text-white shadow-md" : "bg-white border border-slate-200 text-slate-500 hover:bg-slate-50"}`}
                 >
-                  {/* 왼쪽 번호 행 */}
-                  <div className="flex flex-col items-center justify-center pt-2">
-                    <span className="text-xl font-black text-slate-300">
-                      {p.slot_number}
-                    </span>
-                  </div>
-
-                  <div className="flex-1">
-                    <div className="flex gap-4 mb-3">
-                      <div className="w-16 h-16 rounded-lg bg-slate-100 overflow-hidden border border-slate-200 shrink-0">
-                        {p.image_url ? (
-                          <img
-                            src={p.image_url}
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <ImageIcon className="w-full h-full p-3 text-slate-300" />
-                        )}
-                      </div>
-                      <div>
-                        <h3 className="font-bold text-slate-900 text-lg">
-                          {p.name}
-                        </h3>
-                        <p className="text-blue-600 font-black">
-                          {p.price.toLocaleString()}원
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span
-                        className={`px-2 py-1 rounded text-[10px] font-bold ${p.status === "active" ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}`}
-                      >
-                        {p.status === "active" ? "판매중" : "품절"}
-                      </span>
-                      <div className="flex gap-2">
-                        <button
-                          onClick={() => handleEditProduct(p)}
-                          className="px-3 py-2 bg-slate-100 rounded-lg text-xs font-bold text-slate-600"
-                        >
-                          수정
-                        </button>
-                        <button
-                          onClick={() => copyLink(p)}
-                          disabled={p.status === "sold_out"}
-                          className={`px-3 py-2 rounded-lg text-xs font-bold text-white ${p.status === "sold_out" ? "bg-slate-300" : "bg-slate-900"}`}
-                        >
-                          {p.status === "sold_out" ? "완료" : "링크"}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
+                  {tab.label}{" "}
+                  <span className="ml-1 opacity-80">{tab.count}</span>
+                </button>
               ))}
             </div>
 
-            {/* 🖥️ PC: 테이블 (번호 열 분리됨) */}
+            {/* 🖥️ PC: 테이블 (필터링 적용됨) */}
             <div className="hidden md:block bg-white rounded-[24px] border border-slate-200 shadow-sm overflow-hidden">
               <table className="w-full text-left">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 text-xs font-bold uppercase">
                   <tr>
-                    {/* 번호 열 별도 분리 */}
                     <th className="p-6 w-20 text-center">번호</th>
                     <th className="p-6">상품</th>
                     <th className="p-6">사이즈</th>
@@ -481,12 +479,11 @@ export default function AdminPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {products.map((p) => (
+                  {filteredProducts.map((p) => (
                     <tr
                       key={p.id}
                       className="hover:bg-slate-50 transition-colors"
                     >
-                      {/* 번호 데이터 (No. 제거하고 숫자만) */}
                       <td className="p-6 text-center font-black text-slate-400 text-lg">
                         {p.slot_number}
                       </td>
@@ -512,11 +509,28 @@ export default function AdminPage() {
                         {p.price.toLocaleString()}원
                       </td>
                       <td className="p-6">
-                        <span
-                          className={`px-2 py-1 rounded text-[10px] font-bold ${p.status === "active" ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}`}
-                        >
-                          {p.status === "active" ? "판매중" : "품절"}
-                        </span>
+                        {/* 상태 뱃지 세분화 */}
+                        {p.status === "active" && (
+                          <span className="px-2 py-1 rounded text-[10px] font-bold bg-green-100 text-green-700">
+                            판매중
+                          </span>
+                        )}
+                        {p.status === "sold_out" &&
+                          (() => {
+                            const order = orders.find(
+                              (o) => o.product_id === p.id,
+                            );
+                            const isShipped = order?.status === "shipped";
+                            return isShipped ? (
+                              <span className="px-2 py-1 rounded text-[10px] font-bold bg-slate-100 text-slate-500">
+                                발송완료
+                              </span>
+                            ) : (
+                              <span className="px-2 py-1 rounded text-[10px] font-bold bg-yellow-100 text-yellow-700">
+                                배송준비
+                              </span>
+                            );
+                          })()}
                       </td>
                       <td className="p-6 text-right flex justify-end gap-2">
                         <button
@@ -537,6 +551,82 @@ export default function AdminPage() {
                   ))}
                 </tbody>
               </table>
+            </div>
+
+            {/* 📱 모바일: 카드형 (필터링 적용됨) */}
+            <div className="space-y-4 md:hidden">
+              {filteredProducts.map((p) => (
+                <div
+                  key={p.id}
+                  className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-start gap-4"
+                >
+                  <div className="flex flex-col items-center justify-center pt-2">
+                    <span className="text-xl font-black text-slate-300">
+                      {p.slot_number}
+                    </span>
+                  </div>
+                  <div className="flex-1">
+                    <div className="flex gap-4 mb-3">
+                      <div className="w-16 h-16 rounded-lg bg-slate-100 overflow-hidden border border-slate-200 shrink-0">
+                        {p.image_url ? (
+                          <img
+                            src={p.image_url}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <ImageIcon className="w-full h-full p-3 text-slate-300" />
+                        )}
+                      </div>
+                      <div>
+                        <h3 className="font-bold text-slate-900 text-lg">
+                          {p.name}
+                        </h3>
+                        <p className="text-blue-600 font-black">
+                          {p.price.toLocaleString()}원
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      {p.status === "active" && (
+                        <span className="px-2 py-1 rounded text-[10px] font-bold bg-green-100 text-green-700">
+                          판매중
+                        </span>
+                      )}
+                      {p.status === "sold_out" &&
+                        (() => {
+                          const order = orders.find(
+                            (o) => o.product_id === p.id,
+                          );
+                          const isShipped = order?.status === "shipped";
+                          return isShipped ? (
+                            <span className="px-2 py-1 rounded text-[10px] font-bold bg-slate-100 text-slate-500">
+                              발송완료
+                            </span>
+                          ) : (
+                            <span className="px-2 py-1 rounded text-[10px] font-bold bg-yellow-100 text-yellow-700">
+                              배송준비
+                            </span>
+                          );
+                        })()}
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => handleEditProduct(p)}
+                          className="px-3 py-2 bg-slate-100 rounded-lg text-xs font-bold text-slate-600"
+                        >
+                          수정
+                        </button>
+                        <button
+                          onClick={() => copyLink(p)}
+                          disabled={p.status === "sold_out"}
+                          className={`px-3 py-2 rounded-lg text-xs font-bold text-white ${p.status === "sold_out" ? "bg-slate-300" : "bg-slate-900"}`}
+                        >
+                          {p.status === "sold_out" ? "완료" : "링크"}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         )}
@@ -657,7 +747,7 @@ export default function AdminPage() {
           </div>
         )}
 
-        {/* ✅ 주문 관리 (체크박스 기능 완벽 추가) */}
+        {/* ✅ 주문 관리 (발송 처리 버튼 추가됨) */}
         {activeTab === "orders" && (
           <div className="animate-in fade-in slide-in-from-bottom-4">
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
@@ -683,7 +773,16 @@ export default function AdminPage() {
                     size={16}
                   />
                 </div>
-                {/* 엑셀 버튼: 선택된 개수 표시 */}
+
+                {/* 🚀 발송 처리 버튼 (NEW) */}
+                <button
+                  onClick={handleShipment}
+                  className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-3 bg-slate-900 hover:bg-black text-white rounded-xl font-bold shadow-md"
+                >
+                  <Send size={18} />{" "}
+                  <span className="hidden md:inline">발송 처리</span>
+                </button>
+
                 <button
                   onClick={downloadExcel}
                   className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-3 bg-green-600 hover:bg-green-700 text-white rounded-xl font-bold shadow-md"
@@ -697,12 +796,11 @@ export default function AdminPage() {
               </div>
             </div>
 
-            {/* 🖥️ PC: 테이블 (체크박스 열 추가) */}
+            {/* 🖥️ PC: 테이블 */}
             <div className="hidden md:block bg-white rounded-[24px] border border-slate-200 shadow-sm overflow-hidden">
               <table className="w-full text-left">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 text-xs font-bold uppercase">
                   <tr>
-                    {/* 전체 선택 체크박스 */}
                     <th className="p-6 w-12 text-center">
                       <div
                         onClick={toggleAllOrders}
@@ -716,6 +814,7 @@ export default function AdminPage() {
                         )}
                       </div>
                     </th>
+                    <th className="p-6">상태</th>
                     <th className="p-6">일시</th>
                     <th className="p-6">상품</th>
                     <th className="p-6">구매자</th>
@@ -730,7 +829,6 @@ export default function AdminPage() {
                         selectedOrderIds.includes(o.id) ? "bg-blue-50/50" : ""
                       }
                     >
-                      {/* 개별 선택 체크박스 */}
                       <td className="p-6 text-center">
                         <div
                           onClick={() => toggleOrder(o.id)}
@@ -742,6 +840,17 @@ export default function AdminPage() {
                             <Square size={20} className="text-slate-300" />
                           )}
                         </div>
+                      </td>
+                      <td className="p-6">
+                        {o.status === "shipped" ? (
+                          <span className="px-2 py-1 rounded text-[10px] font-bold bg-slate-100 text-slate-500">
+                            발송완료
+                          </span>
+                        ) : (
+                          <span className="px-2 py-1 rounded text-[10px] font-bold bg-yellow-100 text-yellow-700">
+                            배송준비
+                          </span>
+                        )}
                       </td>
                       <td className="p-6 text-xs text-slate-400">
                         {new Date(o.created_at).toLocaleString()}
@@ -762,7 +871,7 @@ export default function AdminPage() {
               </table>
             </div>
 
-            {/* 📱 모바일: 체크박스 추가된 카드 리스트 */}
+            {/* 📱 모바일: 카드형 */}
             <div className="space-y-4 md:hidden">
               {orders.map((o) => (
                 <div
@@ -770,7 +879,6 @@ export default function AdminPage() {
                   onClick={() => toggleOrder(o.id)}
                   className={`p-5 rounded-2xl border shadow-sm transition-colors cursor-pointer flex items-start gap-4 ${selectedOrderIds.includes(o.id) ? "bg-blue-50 border-blue-200" : "bg-white border-slate-200"}`}
                 >
-                  {/* 모바일 체크박스 */}
                   <div className="mt-1">
                     {selectedOrderIds.includes(o.id) ? (
                       <CheckSquare size={24} className="text-blue-600" />
@@ -783,9 +891,15 @@ export default function AdminPage() {
                       <span className="text-xs text-slate-400">
                         {new Date(o.created_at).toLocaleDateString()}
                       </span>
-                      <span className="font-black text-slate-900 ml-auto">
-                        {(o.total_price || 0).toLocaleString()}원
-                      </span>
+                      {o.status === "shipped" ? (
+                        <span className="px-2 py-1 rounded text-[10px] font-bold bg-slate-100 text-slate-500">
+                          발송완료
+                        </span>
+                      ) : (
+                        <span className="px-2 py-1 rounded text-[10px] font-bold bg-yellow-100 text-yellow-700">
+                          배송준비
+                        </span>
+                      )}
                     </div>
                     <div className="font-bold text-lg mb-1">
                       {o.product_name}
@@ -793,8 +907,8 @@ export default function AdminPage() {
                     <div className="text-sm text-slate-600">
                       {o.buyer_name} ({o.buyer_phone})
                     </div>
-                    <div className="text-xs text-slate-400 mt-2">
-                      {o.address} {o.detail_address}
+                    <div className="font-black text-slate-900 mt-2 text-right">
+                      {(o.total_price || 0).toLocaleString()}원
                     </div>
                   </div>
                 </div>
