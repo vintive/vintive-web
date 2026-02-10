@@ -108,32 +108,53 @@ export default function AdminPage() {
   };
 
   // 🔥 [NEW] 상품 삭제 기능
+  // 🔥 [수정] 이 함수만 찾아서 내용을 바꿔주세요!
+  // (기존에는 상품만 지웠다면, 이제는 연관 데이터까지 지우도록 변경)
   const handleDeleteProducts = async () => {
     if (selectedProductIds.length === 0)
       return alert("삭제할 상품을 선택해주세요.");
 
+    // 경고 문구 강화
     if (
       !confirm(
-        `⚠️ 정말 삭제하시겠습니까?\n선택한 ${selectedProductIds.length}개 상품과 관련된 모든 데이터(주문, 후보 등)가 영구적으로 삭제됩니다.`,
+        `⚠️ 정말 삭제하시겠습니까?\n\n선택한 상품과 관련된 [주문 내역], [낙찰 기록], [후보 내역]이 모두 영구적으로 삭제됩니다.\n(되돌릴 수 없습니다!)`,
       )
     )
       return;
 
-    setLoading(true);
+    setLoading(true); // 로딩 상태 변수명이 다르면 기존 변수명(isLoading 등) 쓰세요
     try {
-      // 1. 상품 삭제 (Supabase가 연결된 주문/후보 등은 CASCADE 설정에 따라 지워지거나, 여기서 에러가 날 수 있음.
-      // 안전하게 가려면 관련된 orders, candidates 먼저 지우는 게 좋지만, 보통 DB 설정(CASCADE)에 맡김)
-      // 여기서는 명시적으로 상품을 지웁니다.
-      const { error } = await supabase
+      // 1. 후보자 내역 삭제
+      const { error: err1 } = await supabase
+        .from("candidates")
+        .delete()
+        .in("slot_id", selectedProductIds);
+      if (err1) throw err1;
+
+      // 2. 낙찰 내역 삭제
+      const { error: err2 } = await supabase
+        .from("winning_bids")
+        .delete()
+        .in("slot_id", selectedProductIds);
+      if (err2) throw err2;
+
+      // 3. 주문 내역 삭제
+      const { error: err3 } = await supabase
+        .from("orders")
+        .delete()
+        .in("product_id", selectedProductIds);
+      if (err3) throw err3;
+
+      // 4. 상품 삭제
+      const { error: err4 } = await supabase
         .from("product_slots")
         .delete()
         .in("id", selectedProductIds);
+      if (err4) throw err4;
 
-      if (error) throw error;
-
-      alert("✅ 상품이 삭제되었습니다.");
-      setSelectedProductIds([]); // 선택 초기화
-      fetchData(user.id); // 새로고침
+      alert("✅ 깔끔하게 삭제되었습니다.");
+      setSelectedProductIds([]);
+      fetchData(user.id); // 데이터 불러오는 함수명이 다르면 기존 함수명 쓰세요
     } catch (e: any) {
       alert("삭제 실패: " + e.message);
     } finally {
@@ -251,14 +272,12 @@ export default function AdminPage() {
         alert("상품 수정 완료!");
         setIsEditing(false);
       } else {
-        const { error } = await supabase
-          .from("product_slots")
-          .insert({
-            owner_id: user.id,
-            slot_number: Number(form.slot_number),
-            status: "active",
-            ...payload,
-          });
+        const { error } = await supabase.from("product_slots").insert({
+          owner_id: user.id,
+          slot_number: Number(form.slot_number),
+          status: "active",
+          ...payload,
+        });
         if (error) throw error;
         alert("상품 등록 완료!");
       }

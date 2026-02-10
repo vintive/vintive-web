@@ -24,8 +24,8 @@ export default function PaymentPage() {
   const [profile, setProfile] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
-  // ⏰ 타이머 상태
-  const [timeLeft, setTimeLeft] = useState<string>("15:00");
+  // ⏰ [수정] 타이머 상태 (초 단위 숫자로 변경: 15분 = 900초)
+  const [timeLeft, setTimeLeft] = useState(15 * 60);
   const [isExpired, setIsExpired] = useState(false);
 
   // ✅ 주문 성공 상태
@@ -52,31 +52,31 @@ export default function PaymentPage() {
     fetchProduct();
   }, []);
 
-  // ⏰ 타이머 로직
+  // ⏰ [수정] 타이머 로직 (페이지 들어오면 15분 카운트다운 시작)
   useEffect(() => {
-    if (!product || !product.reserved_at || isSuccess) return;
+    // 이미 성공했거나 만료됐으면 중단
+    if (isSuccess || isExpired) return;
 
     const timer = setInterval(() => {
-      const reservedTime = new Date(product.reserved_at).getTime();
-      const expireTime = reservedTime + 15 * 60 * 1000;
-      const now = new Date().getTime();
-      const diff = expireTime - now;
-
-      if (diff <= 0) {
-        clearInterval(timer);
-        setTimeLeft("00:00");
-        setIsExpired(true);
-      } else {
-        const minutes = Math.floor(diff / 1000 / 60);
-        const seconds = Math.floor((diff / 1000) % 60);
-        setTimeLeft(
-          `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`,
-        );
-      }
+      setTimeLeft((prev) => {
+        if (prev <= 1) {
+          clearInterval(timer);
+          setIsExpired(true);
+          return 0;
+        }
+        return prev - 1;
+      });
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [product, isSuccess]);
+  }, [isSuccess, isExpired]);
+
+  // ⏰ [추가] 시간을 '분:초' 형태로 예쁘게 바꿔주는 함수
+  const formatTime = (seconds: number) => {
+    const m = Math.floor(seconds / 60);
+    const s = seconds % 60;
+    return `${m}:${s < 10 ? "0" : ""}${s}`;
+  };
 
   const fetchProduct = async () => {
     const productId = Array.isArray(params.id) ? params.id[0] : params.id;
@@ -85,7 +85,7 @@ export default function PaymentPage() {
     const { data, error } = await supabase
       .from("product_slots")
       .select("*, profiles(*)")
-      .eq("payment_key", productId) // 👈 id 대신 payment_key로 검색!
+      .eq("payment_key", productId)
       .single();
 
     if (error || !data) {
@@ -128,13 +128,11 @@ export default function PaymentPage() {
     }).open();
   };
 
-  // ✅ 수정된 결제 처리 함수 (payment_id 삭제)
+  // ✅ 결제 처리 함수
   const handlePayment = async () => {
-    // 1. 필수 입력값 확인
     if (!buyerName || !buyerPhone || !address || !detailAddress)
       return alert("배송 정보를 모두 입력해주세요.");
 
-    // 2. 체크박스 확인
     if (!isAgreed) {
       alert("안내사항을 확인 후 체크 부탁드립니다.");
       return;
@@ -145,7 +143,6 @@ export default function PaymentPage() {
     setLoading(true);
 
     try {
-      // 3. 주문 정보 DB 저장 (payment_id 삭제함!)
       const { error } = await supabase.from("orders").insert({
         product_id: product.id,
         owner_id: product.owner_id,
@@ -155,19 +152,17 @@ export default function PaymentPage() {
         detail_address: detailAddress,
         total_price: product.price,
         product_name: product.name,
-        // payment_id 줄을 삭제해서 에러 해결!
       });
 
       if (error) throw error;
 
-      // 4. 상품 상태 '판매완료(sold_out)'로 변경
       await supabase
         .from("product_slots")
         .update({ status: "sold_out" })
         .eq("id", product.id);
 
       setLoading(false);
-      setIsSuccess(true); // 🎉 성공 화면으로 전환!
+      setIsSuccess(true);
     } catch (e: any) {
       console.error(e);
       alert(`주문 처리 중 오류가 발생했습니다.\n${e.message}`);
@@ -232,7 +227,7 @@ export default function PaymentPage() {
   // 💳 [결제 입력 화면]
   return (
     <div className="min-h-screen bg-slate-50 font-sans">
-      {/* 🔴 상단 빨간색 타임어택 바 */}
+      {/* 🔴 [수정] 움직이는 타이머가 적용된 상단 배너 */}
       <div
         className={`w-full py-3 flex justify-center items-center gap-2 text-white font-bold transition-colors shadow-sm ${isExpired ? "bg-slate-500" : "bg-[#FF0033]"}`}
       >
@@ -240,7 +235,7 @@ export default function PaymentPage() {
         <span>
           {isExpired
             ? "결제 시간이 만료되었습니다"
-            : `타임어택 결제 진행중 ${timeLeft}`}
+            : `타임어택 결제 진행중 ${formatTime(timeLeft)}`}
         </span>
       </div>
 
@@ -273,7 +268,6 @@ export default function PaymentPage() {
             value={buyerName}
             onChange={(e) => setBuyerName(e.target.value)}
           />
-          {/* 📞 연락처: 숫자만 입력 + 자동 하이픈 */}
           <input
             placeholder="연락처 (번호만 입력)"
             className="w-full p-4 bg-white border border-slate-200 rounded-xl font-bold text-slate-900 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all placeholder:text-slate-300"
