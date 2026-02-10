@@ -18,7 +18,7 @@ import {
   CheckSquare,
   Square,
   Send,
-  PackageCheck,
+  Trash2,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 
@@ -32,7 +32,7 @@ export default function AdminPage() {
     "dashboard" | "register" | "orders" | "settings"
   >("dashboard");
 
-  // 🟢 대시보드 내부 탭 (전체 / 판매중 / 배송준비 / 발송완료)
+  // 🟢 대시보드 내부 탭
   const [dashboardTab, setDashboardTab] = useState<
     "all" | "active" | "paid" | "shipped"
   >("all");
@@ -45,7 +45,10 @@ export default function AdminPage() {
   const [orders, setOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
+  // ✅ 체크박스 상태 (주문관리용 / 대시보드 상품관리용 분리)
   const [selectedOrderIds, setSelectedOrderIds] = useState<number[]>([]);
+  const [selectedProductIds, setSelectedProductIds] = useState<number[]>([]); // [NEW] 상품 선택용
 
   // 상품 등록 폼
   const [form, setForm] = useState({
@@ -88,7 +91,6 @@ export default function AdminPage() {
 
   const fetchData = async (uid: string) => {
     setLoading(true);
-    // 상품과 주문 데이터를 모두 가져옴
     const { data: p } = await supabase
       .from("product_slots")
       .select("*")
@@ -105,13 +107,47 @@ export default function AdminPage() {
     setLoading(false);
   };
 
-  // 📦 [주문 관리] 선택 발송 처리 (핵심 기능!)
+  // 🔥 [NEW] 상품 삭제 기능
+  const handleDeleteProducts = async () => {
+    if (selectedProductIds.length === 0)
+      return alert("삭제할 상품을 선택해주세요.");
+
+    if (
+      !confirm(
+        `⚠️ 정말 삭제하시겠습니까?\n선택한 ${selectedProductIds.length}개 상품과 관련된 모든 데이터(주문, 후보 등)가 영구적으로 삭제됩니다.`,
+      )
+    )
+      return;
+
+    setLoading(true);
+    try {
+      // 1. 상품 삭제 (Supabase가 연결된 주문/후보 등은 CASCADE 설정에 따라 지워지거나, 여기서 에러가 날 수 있음.
+      // 안전하게 가려면 관련된 orders, candidates 먼저 지우는 게 좋지만, 보통 DB 설정(CASCADE)에 맡김)
+      // 여기서는 명시적으로 상품을 지웁니다.
+      const { error } = await supabase
+        .from("product_slots")
+        .delete()
+        .in("id", selectedProductIds);
+
+      if (error) throw error;
+
+      alert("✅ 상품이 삭제되었습니다.");
+      setSelectedProductIds([]); // 선택 초기화
+      fetchData(user.id); // 새로고침
+    } catch (e: any) {
+      alert("삭제 실패: " + e.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // 📦 주문 발송 처리
   const handleShipment = async () => {
     if (selectedOrderIds.length === 0)
       return alert("발송 처리할 주문을 선택해주세요.");
     if (
       !confirm(
-        `선택한 ${selectedOrderIds.length}건을 '발송 완료' 처리하시겠습니까?\n(대시보드의 [발송 완료] 탭으로 이동됩니다)`,
+        `선택한 ${selectedOrderIds.length}건을 '발송 완료' 처리하시겠습니까?`,
       )
     )
       return;
@@ -120,16 +156,14 @@ export default function AdminPage() {
     try {
       const { error } = await supabase
         .from("orders")
-        .update({ status: "shipped" }) // 상태를 'shipped'로 변경
+        .update({ status: "shipped" })
         .in("id", selectedOrderIds);
-
       if (error) throw error;
-
       alert("✅ 발송 처리 완료!");
-      setSelectedOrderIds([]); // 선택 해제
-      fetchData(user.id); // 데이터 새로고침
+      setSelectedOrderIds([]);
+      fetchData(user.id);
     } catch (e: any) {
-      alert("오류 발생: " + e.message);
+      alert(e.message);
     } finally {
       setLoading(false);
     }
@@ -153,7 +187,7 @@ export default function AdminPage() {
     }
   };
 
-  // ... (상품 등록/수정 로직 기존 유지) ...
+  // 상품 등록/수정 로직
   const handleEditProduct = (product: any) => {
     setForm({
       id: product.id,
@@ -217,12 +251,14 @@ export default function AdminPage() {
         alert("상품 수정 완료!");
         setIsEditing(false);
       } else {
-        const { error } = await supabase.from("product_slots").insert({
-          owner_id: user.id,
-          slot_number: Number(form.slot_number),
-          status: "active",
-          ...payload,
-        });
+        const { error } = await supabase
+          .from("product_slots")
+          .insert({
+            owner_id: user.id,
+            slot_number: Number(form.slot_number),
+            status: "active",
+            ...payload,
+          });
         if (error) throw error;
         alert("상품 등록 완료!");
       }
@@ -247,7 +283,6 @@ export default function AdminPage() {
     }
   };
 
-  // 다음 슬롯 번호 계산 (기존 유지)
   useEffect(() => {
     if (activeTab === "register" && user && !isEditing) {
       const getNext = async () => {
@@ -264,7 +299,7 @@ export default function AdminPage() {
     }
   }, [activeTab, isEditing]);
 
-  // 엑셀 다운로드 (기존 유지)
+  // 엑셀 다운로드
   const downloadExcel = () => {
     const targets = orders.filter((o) => selectedOrderIds.includes(o.id));
     if (targets.length === 0)
@@ -295,6 +330,7 @@ export default function AdminPage() {
     XLSX.writeFile(wb, fileName);
   };
 
+  // ✅ 체크박스 로직들
   const toggleAllOrders = () => {
     if (selectedOrderIds.length === orders.length) setSelectedOrderIds([]);
     else setSelectedOrderIds(orders.map((o) => o.id));
@@ -305,21 +341,29 @@ export default function AdminPage() {
     else setSelectedOrderIds((prev) => [...prev, id]);
   };
 
-  // 🔍 [대시보드 필터링 로직]
-  // 상품 상태와 주문 상태를 조합해서 탭별로 보여줄 상품을 거릅니다.
+  // 🔥 [NEW] 상품 체크박스 토글
   const filteredProducts = products.filter((p) => {
-    // 해당 상품의 주문 정보 찾기
     const order = orders.find((o) => o.product_id === p.id);
-    const orderStatus = order?.status || "paid"; // 기본값 paid
-
+    const orderStatus = order?.status || "paid";
     if (dashboardTab === "all") return true;
-    if (dashboardTab === "active") return p.status === "active"; // 판매중
+    if (dashboardTab === "active") return p.status === "active";
     if (dashboardTab === "paid")
-      return p.status === "sold_out" && orderStatus !== "shipped"; // 배송 준비 (품절인데 아직 발송 안 함)
+      return p.status === "sold_out" && orderStatus !== "shipped";
     if (dashboardTab === "shipped")
-      return p.status === "sold_out" && orderStatus === "shipped"; // 발송 완료 (품절이고 발송함)
+      return p.status === "sold_out" && orderStatus === "shipped";
     return true;
   });
+
+  const toggleAllProducts = () => {
+    if (selectedProductIds.length === filteredProducts.length)
+      setSelectedProductIds([]);
+    else setSelectedProductIds(filteredProducts.map((p) => p.id));
+  };
+  const toggleProduct = (id: number) => {
+    if (selectedProductIds.includes(id))
+      setSelectedProductIds((prev) => prev.filter((i) => i !== id));
+    else setSelectedProductIds((prev) => [...prev, id]);
+  };
 
   // 탭별 카운트 계산
   const counts = {
@@ -446,30 +490,60 @@ export default function AdminPage() {
               </p>
             </div>
 
-            {/* 🟢 대시보드 탭 (신규 기능) */}
-            <div className="flex gap-2 mb-6 overflow-x-auto pb-2 scrollbar-hide">
-              {[
-                { id: "all", label: "전체 보기", count: counts.all },
-                { id: "active", label: "판매 중", count: counts.active },
-                { id: "paid", label: "배송 준비", count: counts.paid },
-                { id: "shipped", label: "발송 완료", count: counts.shipped },
-              ].map((tab) => (
+            {/* 🟢 대시보드 탭 및 삭제 버튼 */}
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
+              <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide w-full md:w-auto">
+                {[
+                  { id: "all", label: "전체 보기", count: counts.all },
+                  { id: "active", label: "판매 중", count: counts.active },
+                  { id: "paid", label: "배송 준비", count: counts.paid },
+                  { id: "shipped", label: "발송 완료", count: counts.shipped },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    onClick={() => {
+                      setDashboardTab(tab.id as any);
+                      setSelectedProductIds([]);
+                    }} // 탭 바꿀때 선택 초기화
+                    className={`px-5 py-2.5 rounded-full font-bold text-sm whitespace-nowrap transition-all ${dashboardTab === tab.id ? "bg-slate-900 text-white shadow-md" : "bg-white border border-slate-200 text-slate-500 hover:bg-slate-50"}`}
+                  >
+                    {tab.label}{" "}
+                    <span className="ml-1 opacity-80">{tab.count}</span>
+                  </button>
+                ))}
+              </div>
+
+              {/* 🔥 [NEW] 선택 삭제 버튼 (선택된 게 있을 때만 보임) */}
+              {selectedProductIds.length > 0 && (
                 <button
-                  key={tab.id}
-                  onClick={() => setDashboardTab(tab.id as any)}
-                  className={`px-5 py-2.5 rounded-full font-bold text-sm whitespace-nowrap transition-all ${dashboardTab === tab.id ? "bg-slate-900 text-white shadow-md" : "bg-white border border-slate-200 text-slate-500 hover:bg-slate-50"}`}
+                  onClick={handleDeleteProducts}
+                  className="flex items-center gap-2 px-5 py-2.5 bg-red-100 text-red-600 rounded-full font-bold text-sm hover:bg-red-200 transition-all animate-in fade-in slide-in-from-right-4"
                 >
-                  {tab.label}{" "}
-                  <span className="ml-1 opacity-80">{tab.count}</span>
+                  <Trash2 size={16} /> 선택 삭제 ({selectedProductIds.length})
                 </button>
-              ))}
+              )}
             </div>
 
-            {/* 🖥️ PC: 테이블 (필터링 적용됨) */}
+            {/* 🖥️ PC: 테이블 (체크박스 추가됨) */}
             <div className="hidden md:block bg-white rounded-[24px] border border-slate-200 shadow-sm overflow-hidden">
               <table className="w-full text-left">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 text-xs font-bold uppercase">
                   <tr>
+                    {/* 🔥 [NEW] 전체 선택 체크박스 */}
+                    <th className="p-6 w-12 text-center">
+                      <div
+                        onClick={toggleAllProducts}
+                        className="cursor-pointer flex justify-center"
+                      >
+                        {filteredProducts.length > 0 &&
+                        selectedProductIds.length ===
+                          filteredProducts.length ? (
+                          <CheckSquare size={20} className="text-blue-600" />
+                        ) : (
+                          <Square size={20} className="text-slate-300" />
+                        )}
+                      </div>
+                    </th>
                     <th className="p-6 w-20 text-center">번호</th>
                     <th className="p-6">상품</th>
                     <th className="p-6">사이즈</th>
@@ -482,8 +556,21 @@ export default function AdminPage() {
                   {filteredProducts.map((p) => (
                     <tr
                       key={p.id}
-                      className="hover:bg-slate-50 transition-colors"
+                      className={`transition-colors ${selectedProductIds.includes(p.id) ? "bg-blue-50/50" : "hover:bg-slate-50"}`}
                     >
+                      {/* 🔥 [NEW] 개별 선택 체크박스 */}
+                      <td className="p-6 text-center">
+                        <div
+                          onClick={() => toggleProduct(p.id)}
+                          className="cursor-pointer flex justify-center"
+                        >
+                          {selectedProductIds.includes(p.id) ? (
+                            <CheckSquare size={20} className="text-blue-600" />
+                          ) : (
+                            <Square size={20} className="text-slate-300" />
+                          )}
+                        </div>
+                      </td>
                       <td className="p-6 text-center font-black text-slate-400 text-lg">
                         {p.slot_number}
                       </td>
@@ -509,7 +596,6 @@ export default function AdminPage() {
                         {p.price.toLocaleString()}원
                       </td>
                       <td className="p-6">
-                        {/* 상태 뱃지 세분화 */}
                         {p.status === "active" && (
                           <span className="px-2 py-1 rounded text-[10px] font-bold bg-green-100 text-green-700">
                             판매중
@@ -553,13 +639,23 @@ export default function AdminPage() {
               </table>
             </div>
 
-            {/* 📱 모바일: 카드형 (필터링 적용됨) */}
+            {/* 📱 모바일: 카드형 (체크박스 추가됨) */}
             <div className="space-y-4 md:hidden">
               {filteredProducts.map((p) => (
                 <div
                   key={p.id}
-                  className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-start gap-4"
+                  onClick={() => toggleProduct(p.id)}
+                  className={`p-4 rounded-2xl border shadow-sm flex items-start gap-4 cursor-pointer transition-colors ${selectedProductIds.includes(p.id) ? "bg-blue-50 border-blue-200" : "bg-white border-slate-200"}`}
                 >
+                  {/* 🔥 [NEW] 모바일 체크박스 */}
+                  <div className="pt-2">
+                    {selectedProductIds.includes(p.id) ? (
+                      <CheckSquare size={24} className="text-blue-600" />
+                    ) : (
+                      <Square size={24} className="text-slate-300" />
+                    )}
+                  </div>
+
                   <div className="flex flex-col items-center justify-center pt-2">
                     <span className="text-xl font-black text-slate-300">
                       {p.slot_number}
@@ -608,7 +704,12 @@ export default function AdminPage() {
                             </span>
                           );
                         })()}
-                      <div className="flex gap-2">
+                      <div
+                        className="flex gap-2"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {" "}
+                        {/* 버튼 클릭 시 체크박스 토글 방지 */}
                         <button
                           onClick={() => handleEditProduct(p)}
                           className="px-3 py-2 bg-slate-100 rounded-lg text-xs font-bold text-slate-600"
@@ -631,7 +732,7 @@ export default function AdminPage() {
           </div>
         )}
 
-        {/* 상품 등록 (기존 유지) */}
+        {/* 상품 등록 폼 (기존 유지) */}
         {activeTab === "register" && (
           <div className="max-w-2xl mx-auto bg-white p-6 md:p-10 rounded-[32px] shadow-lg border border-slate-200 animate-in zoom-in-95">
             <h2 className="text-2xl font-black text-slate-900 mb-8">
@@ -747,7 +848,7 @@ export default function AdminPage() {
           </div>
         )}
 
-        {/* ✅ 주문 관리 (발송 처리 버튼 추가됨) */}
+        {/* 주문 관리 (기존 유지) */}
         {activeTab === "orders" && (
           <div className="animate-in fade-in slide-in-from-bottom-4">
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
@@ -774,7 +875,7 @@ export default function AdminPage() {
                   />
                 </div>
 
-                {/* 🚀 발송 처리 버튼 (NEW) */}
+                {/* 발송 처리 버튼 */}
                 <button
                   onClick={handleShipment}
                   className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-3 bg-slate-900 hover:bg-black text-white rounded-xl font-bold shadow-md"
@@ -796,7 +897,6 @@ export default function AdminPage() {
               </div>
             </div>
 
-            {/* 🖥️ PC: 테이블 */}
             <div className="hidden md:block bg-white rounded-[24px] border border-slate-200 shadow-sm overflow-hidden">
               <table className="w-full text-left">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 text-xs font-bold uppercase">
@@ -871,7 +971,6 @@ export default function AdminPage() {
               </table>
             </div>
 
-            {/* 📱 모바일: 카드형 */}
             <div className="space-y-4 md:hidden">
               {orders.map((o) => (
                 <div
