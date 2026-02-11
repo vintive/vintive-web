@@ -19,8 +19,9 @@ import {
   Square,
   Send,
   Trash2,
-  Upload, // 엑셀 업로드 아이콘 추가
+  Upload,
   FileSpreadsheet,
+  Power, // 봇 전원 아이콘 추가
 } from "lucide-react";
 import * as XLSX from "xlsx";
 
@@ -54,6 +55,9 @@ export default function AdminPage() {
 
   // 엑셀 업로드용 Ref
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // 🔥 [NEW] 봇 토글 로딩 상태
+  const [isTogglingBot, setIsTogglingBot] = useState(false);
 
   // 상품 등록 폼
   const [form, setForm] = useState({
@@ -112,7 +116,33 @@ export default function AdminPage() {
     setLoading(false);
   };
 
-  // 🔥 [NEW] 스마트 엑셀 업로드 기능
+  // 🔥 [NEW] 봇 켜기/끄기 함수 (안전하게 분리함)
+  const handleToggleBot = async () => {
+    if (!profile || isTogglingBot) return;
+
+    // 현재 상태의 반대로 설정 (RUNNING <-> STOPPED)
+    const nextStatus = profile.bot_status === "RUNNING" ? "STOPPED" : "RUNNING";
+    setIsTogglingBot(true);
+
+    try {
+      const { error } = await supabase
+        .from("profiles")
+        .update({ bot_status: nextStatus })
+        .eq("id", user.id);
+
+      if (error) throw error;
+
+      // 화면 즉시 업데이트
+      setProfile({ ...profile, bot_status: nextStatus });
+    } catch (e: any) {
+      console.error(e);
+      alert("봇 상태 변경 실패: " + e.message);
+    } finally {
+      setIsTogglingBot(false);
+    }
+  };
+
+  // 스마트 엑셀 업로드 기능
   const handleExcelUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -128,10 +158,8 @@ export default function AdminPage() {
 
         if (data.length < 2) return alert("데이터가 없는 엑셀 파일입니다.");
 
-        // 1. 헤더(첫번째 줄) 분석해서 열 위치 찾기
         const headers = data[0].map((h: any) => String(h).trim());
 
-        // 운송장번호 찾기 (다양한 표현 대응)
         const trackingIndex = headers.findIndex((h) =>
           [
             "운송장번호",
@@ -141,9 +169,6 @@ export default function AdminPage() {
             "운송장",
           ].includes(h),
         );
-
-        // 주문정보 찾기 (받는분 전화번호나 주문번호 등으로 매칭)
-        // 여기서는 가장 확실한 '받는분' 이름과 '전화번호'로 매칭 시도
         const nameIndex = headers.findIndex((h) =>
           ["받는분", "수령인", "수취인", "고객명"].includes(h),
         );
@@ -163,7 +188,6 @@ export default function AdminPage() {
         let successCount = 0;
         setLoading(true);
 
-        // 2. 데이터 한 줄씩 읽어서 업데이트
         for (let i = 1; i < data.length; i++) {
           const row = data[i];
           const trackingNo = row[trackingIndex];
@@ -173,8 +197,6 @@ export default function AdminPage() {
 
           if (!trackingNo) continue;
 
-          // 매칭 로직: 이름과 전화번호가 일치하는 주문 찾기
-          // (전화번호 뒷자리 4개나 이름으로 매칭)
           let matchedOrder = null;
 
           if (buyerName && buyerPhone) {
@@ -190,13 +212,12 @@ export default function AdminPage() {
           }
 
           if (matchedOrder) {
-            // 주문 상태 업데이트 (배송완료 + 운송장번호 입력)
             const { error } = await supabase
               .from("orders")
               .update({
                 status: "shipped",
                 tracking_number: String(trackingNo),
-                carrier: courierType === "GENERAL" ? "택배" : courierType, // 선택된 택배사 입력
+                carrier: courierType === "GENERAL" ? "택배" : courierType,
               })
               .eq("id", matchedOrder.id);
 
@@ -211,7 +232,6 @@ export default function AdminPage() {
         alert("엑셀 처리 중 오류가 발생했습니다: " + error.message);
       } finally {
         setLoading(false);
-        // 입력 초기화 (같은 파일 다시 올릴 수 있게)
         if (fileInputRef.current) fileInputRef.current.value = "";
       }
     };
@@ -429,7 +449,7 @@ export default function AdminPage() {
         받는분: o.buyer_name,
         전화번호: o.buyer_phone,
         주소: `${o.address} ${o.detail_address}`,
-        운송장번호: "", // 공란 (나중에 채워넣을 곳)
+        운송장번호: "",
         품목: o.product_name,
         수량: 1,
       }));
@@ -566,45 +586,51 @@ export default function AdminPage() {
             </button>
           ))}
         </nav>
+
+        {/* 🔥 [수정됨] 봇 상태 및 컨트롤 영역 */}
         <div className="mt-auto p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
           <div className="flex justify-between items-center px-2">
             <span className="text-[10px] font-bold text-slate-400 uppercase">
               Bot Status
             </span>
             <span
-              className={`w-2 h-2 rounded-full ${
+              className={`w-2 h-2 rounded-full transition-colors ${
                 profile.bot_status === "RUNNING"
                   ? "bg-green-500 animate-pulse"
-                  : "bg-red-400"
+                  : "bg-slate-300"
               }`}
             ></span>
           </div>
+
           <button
-            onClick={async () => {
-              const ns =
-                profile.bot_status === "RUNNING" ? "STOPPED" : "RUNNING";
-              await supabase
-                .from("profiles")
-                .update({ bot_status: ns })
-                .eq("id", user.id);
-              setProfile({ ...profile, bot_status: ns });
-            }}
-            className={`w-full py-2.5 rounded-xl text-xs font-black shadow-sm transition-all active:scale-95 ${
+            onClick={handleToggleBot}
+            disabled={isTogglingBot}
+            className={`w-full flex items-center justify-center gap-2 py-3 rounded-xl text-xs font-black shadow-sm transition-all active:scale-95 ${
               profile.bot_status === "RUNNING"
-                ? "bg-white text-red-500 border border-red-100"
-                : "bg-slate-800 text-white"
+                ? "bg-white text-red-500 border border-red-100 hover:bg-red-50"
+                : "bg-slate-900 text-white hover:bg-black"
             }`}
           >
-            {profile.bot_status === "RUNNING" ? "봇 끄기" : "봇 켜기"}
+            {isTogglingBot ? (
+              <Loader2 size={14} className="animate-spin" />
+            ) : (
+              <Power size={14} />
+            )}
+            {isTogglingBot
+              ? "처리중..."
+              : profile.bot_status === "RUNNING"
+                ? "봇 끄기"
+                : "봇 켜기"}
           </button>
+
           <button
             onClick={() => {
-              if (confirm("로그아웃?")) {
+              if (confirm("로그아웃 하시겠습니까?")) {
                 supabase.auth.signOut();
                 router.replace("/login");
               }
             }}
-            className="flex items-center justify-center gap-2 w-full text-[11px] font-bold text-slate-400 hover:text-slate-600 py-2"
+            className="flex items-center justify-center gap-2 w-full text-[11px] font-bold text-slate-400 hover:text-slate-600 py-2 mt-1"
           >
             <LogOut size={14} /> 로그아웃
           </button>
@@ -612,6 +638,7 @@ export default function AdminPage() {
       </aside>
 
       <main className="flex-1 p-4 md:p-10 overflow-y-auto mt-16 md:mt-0 w-full">
+        {/* 대시보드 */}
         {activeTab === "dashboard" && (
           <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
             <div className="mb-6">
@@ -659,7 +686,7 @@ export default function AdminPage() {
               )}
             </div>
 
-            {/* 테이블 렌더링 (PC/Mobile) - 기존 코드 유지 */}
+            {/* 테이블 렌더링 */}
             <div className="hidden md:block bg-white rounded-[24px] border border-slate-200 shadow-sm overflow-hidden">
               <table className="w-full text-left">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 text-xs font-bold uppercase">
@@ -877,6 +904,7 @@ export default function AdminPage() {
           </div>
         )}
 
+        {/* 상품 등록 폼 */}
         {activeTab === "register" && (
           <div className="max-w-2xl mx-auto bg-white p-6 md:p-10 rounded-[32px] shadow-lg border border-slate-200 animate-in zoom-in-95">
             <h2 className="text-2xl font-black text-slate-900 mb-8">
@@ -992,7 +1020,7 @@ export default function AdminPage() {
           </div>
         )}
 
-        {/* 주문 관리 (🔥 스마트 엑셀 업로드 추가됨) */}
+        {/* 주문 관리 */}
         {activeTab === "orders" && (
           <div className="animate-in fade-in slide-in-from-bottom-4">
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
@@ -1020,7 +1048,7 @@ export default function AdminPage() {
                   />
                 </div>
 
-                {/* 🔥 [NEW] 엑셀 업로드 버튼 */}
+                {/* 엑셀 업로드 버튼 */}
                 <label className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold shadow-md cursor-pointer transition-colors">
                   <Upload size={18} />
                   <span className="hidden md:inline">송장 업로드</span>
@@ -1044,7 +1072,7 @@ export default function AdminPage() {
               </div>
             </div>
 
-            {/* 주문 목록 테이블 (송장번호 표시 추가) */}
+            {/* 주문 목록 테이블 */}
             <div className="hidden md:block bg-white rounded-[24px] border border-slate-200 shadow-sm overflow-hidden">
               <table className="w-full text-left">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 text-xs font-bold uppercase">
@@ -1067,7 +1095,7 @@ export default function AdminPage() {
                     <th className="p-6">상품</th>
                     <th className="p-6">구매자</th>
                     <th className="p-6">금액</th>
-                    <th className="p-6">운송장</th> {/* 🔥 송장번호 표시 */}
+                    <th className="p-6">운송장</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -1177,6 +1205,7 @@ export default function AdminPage() {
           </div>
         )}
 
+        {/* 가게 설정 */}
         {activeTab === "settings" && (
           <div className="max-w-xl mx-auto bg-white p-6 md:p-10 rounded-[32px] shadow-lg border border-slate-200 animate-in fade-in">
             <h2 className="text-2xl font-black text-slate-900 mb-8">
