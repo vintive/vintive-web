@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { supabase } from "@/lib/supabase";
 import { useRouter } from "next/navigation";
 import {
@@ -19,6 +19,8 @@ import {
   Square,
   Send,
   Trash2,
+  Upload, // 엑셀 업로드 아이콘 추가
+  FileSpreadsheet,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 
@@ -46,9 +48,12 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(true);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
-  // ✅ 체크박스 상태 (주문관리용 / 대시보드 상품관리용 분리)
+  // ✅ 체크박스 상태
   const [selectedOrderIds, setSelectedOrderIds] = useState<number[]>([]);
-  const [selectedProductIds, setSelectedProductIds] = useState<number[]>([]); // [NEW] 상품 선택용
+  const [selectedProductIds, setSelectedProductIds] = useState<number[]>([]);
+
+  // 엑셀 업로드용 Ref
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // 상품 등록 폼
   const [form, setForm] = useState({
@@ -107,14 +112,116 @@ export default function AdminPage() {
     setLoading(false);
   };
 
-  // 🔥 [NEW] 상품 삭제 기능
-  // 🔥 [수정] 이 함수만 찾아서 내용을 바꿔주세요!
-  // (기존에는 상품만 지웠다면, 이제는 연관 데이터까지 지우도록 변경)
+  // 🔥 [NEW] 스마트 엑셀 업로드 기능
+  const handleExcelUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async (evt) => {
+      try {
+        const bstr = evt.target?.result;
+        const wb = XLSX.read(bstr, { type: "binary" });
+        const wsname = wb.SheetNames[0];
+        const ws = wb.Sheets[wsname];
+        const data = XLSX.utils.sheet_to_json(ws, { header: 1 }) as any[][];
+
+        if (data.length < 2) return alert("데이터가 없는 엑셀 파일입니다.");
+
+        // 1. 헤더(첫번째 줄) 분석해서 열 위치 찾기
+        const headers = data[0].map((h: any) => String(h).trim());
+
+        // 운송장번호 찾기 (다양한 표현 대응)
+        const trackingIndex = headers.findIndex((h) =>
+          [
+            "운송장번호",
+            "송장번호",
+            "등기번호",
+            "Tracking No",
+            "운송장",
+          ].includes(h),
+        );
+
+        // 주문정보 찾기 (받는분 전화번호나 주문번호 등으로 매칭)
+        // 여기서는 가장 확실한 '받는분' 이름과 '전화번호'로 매칭 시도
+        const nameIndex = headers.findIndex((h) =>
+          ["받는분", "수령인", "수취인", "고객명"].includes(h),
+        );
+        const phoneIndex = headers.findIndex((h) =>
+          ["전화번호", "연락처", "수령인전화번호"].includes(h),
+        );
+        const productIndex = headers.findIndex((h) =>
+          ["품목", "상품명", "물품명"].includes(h),
+        );
+
+        if (trackingIndex === -1) {
+          return alert(
+            "엑셀 파일에 '운송장번호' 열을 찾을 수 없습니다.\n(헤더에 '운송장번호' 또는 '송장번호'가 포함되어야 합니다)",
+          );
+        }
+
+        let successCount = 0;
+        setLoading(true);
+
+        // 2. 데이터 한 줄씩 읽어서 업데이트
+        for (let i = 1; i < data.length; i++) {
+          const row = data[i];
+          const trackingNo = row[trackingIndex];
+          const buyerName = nameIndex !== -1 ? row[nameIndex] : null;
+          const buyerPhone = phoneIndex !== -1 ? row[phoneIndex] : null;
+          const productName = productIndex !== -1 ? row[productIndex] : null;
+
+          if (!trackingNo) continue;
+
+          // 매칭 로직: 이름과 전화번호가 일치하는 주문 찾기
+          // (전화번호 뒷자리 4개나 이름으로 매칭)
+          let matchedOrder = null;
+
+          if (buyerName && buyerPhone) {
+            matchedOrder = orders.find(
+              (o) =>
+                o.buyer_name === buyerName &&
+                o.buyer_phone
+                  .replace(/-/g, "")
+                  .includes(String(buyerPhone).replace(/-/g, "").slice(-4)),
+            );
+          } else if (productName) {
+            matchedOrder = orders.find((o) => o.product_name === productName);
+          }
+
+          if (matchedOrder) {
+            // 주문 상태 업데이트 (배송완료 + 운송장번호 입력)
+            const { error } = await supabase
+              .from("orders")
+              .update({
+                status: "shipped",
+                tracking_number: String(trackingNo),
+                carrier: courierType === "GENERAL" ? "택배" : courierType, // 선택된 택배사 입력
+              })
+              .eq("id", matchedOrder.id);
+
+            if (!error) successCount++;
+          }
+        }
+
+        alert(`✅ 총 ${successCount}건의 주문을 '발송 완료' 처리했습니다!`);
+        fetchData(user.id);
+      } catch (error: any) {
+        console.error(error);
+        alert("엑셀 처리 중 오류가 발생했습니다: " + error.message);
+      } finally {
+        setLoading(false);
+        // 입력 초기화 (같은 파일 다시 올릴 수 있게)
+        if (fileInputRef.current) fileInputRef.current.value = "";
+      }
+    };
+    reader.readAsBinaryString(file);
+  };
+
   const handleDeleteProducts = async () => {
     if (selectedProductIds.length === 0)
       return alert("삭제할 상품을 선택해주세요.");
 
-    // 경고 문구 강화
     if (
       !confirm(
         `⚠️ 정말 삭제하시겠습니까?\n\n선택한 상품과 관련된 [주문 내역], [낙찰 기록], [후보 내역]이 모두 영구적으로 삭제됩니다.\n(되돌릴 수 없습니다!)`,
@@ -122,30 +229,26 @@ export default function AdminPage() {
     )
       return;
 
-    setLoading(true); // 로딩 상태 변수명이 다르면 기존 변수명(isLoading 등) 쓰세요
+    setLoading(true);
     try {
-      // 1. 후보자 내역 삭제
       const { error: err1 } = await supabase
         .from("candidates")
         .delete()
         .in("slot_id", selectedProductIds);
       if (err1) throw err1;
 
-      // 2. 낙찰 내역 삭제
       const { error: err2 } = await supabase
         .from("winning_bids")
         .delete()
         .in("slot_id", selectedProductIds);
       if (err2) throw err2;
 
-      // 3. 주문 내역 삭제
       const { error: err3 } = await supabase
         .from("orders")
         .delete()
         .in("product_id", selectedProductIds);
       if (err3) throw err3;
 
-      // 4. 상품 삭제
       const { error: err4 } = await supabase
         .from("product_slots")
         .delete()
@@ -154,7 +257,7 @@ export default function AdminPage() {
 
       alert("✅ 깔끔하게 삭제되었습니다.");
       setSelectedProductIds([]);
-      fetchData(user.id); // 데이터 불러오는 함수명이 다르면 기존 함수명 쓰세요
+      fetchData(user.id);
     } catch (e: any) {
       alert("삭제 실패: " + e.message);
     } finally {
@@ -162,7 +265,6 @@ export default function AdminPage() {
     }
   };
 
-  // 📦 주문 발송 처리
   const handleShipment = async () => {
     if (selectedOrderIds.length === 0)
       return alert("발송 처리할 주문을 선택해주세요.");
@@ -208,7 +310,6 @@ export default function AdminPage() {
     }
   };
 
-  // 상품 등록/수정 로직
   const handleEditProduct = (product: any) => {
     setForm({
       id: product.id,
@@ -318,7 +419,6 @@ export default function AdminPage() {
     }
   }, [activeTab, isEditing]);
 
-  // 엑셀 다운로드
   const downloadExcel = () => {
     const targets = orders.filter((o) => selectedOrderIds.includes(o.id));
     if (targets.length === 0)
@@ -329,6 +429,7 @@ export default function AdminPage() {
         받는분: o.buyer_name,
         전화번호: o.buyer_phone,
         주소: `${o.address} ${o.detail_address}`,
+        운송장번호: "", // 공란 (나중에 채워넣을 곳)
         품목: o.product_name,
         수량: 1,
       }));
@@ -345,11 +446,12 @@ export default function AdminPage() {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Orders");
     const date = new Date();
-    const fileName = `주문내역_${String(date.getFullYear()).slice(2)}${String(date.getMonth() + 1).padStart(2, "0")}${String(date.getDate()).padStart(2, "0")}.xlsx`;
+    const fileName = `주문내역_${String(date.getFullYear()).slice(2)}${String(
+      date.getMonth() + 1,
+    ).padStart(2, "0")}${String(date.getDate()).padStart(2, "0")}.xlsx`;
     XLSX.writeFile(wb, fileName);
   };
 
-  // ✅ 체크박스 로직들
   const toggleAllOrders = () => {
     if (selectedOrderIds.length === orders.length) setSelectedOrderIds([]);
     else setSelectedOrderIds(orders.map((o) => o.id));
@@ -360,7 +462,6 @@ export default function AdminPage() {
     else setSelectedOrderIds((prev) => [...prev, id]);
   };
 
-  // 🔥 [NEW] 상품 체크박스 토글
   const filteredProducts = products.filter((p) => {
     const order = orders.find((o) => o.product_id === p.id);
     const orderStatus = order?.status || "paid";
@@ -384,7 +485,6 @@ export default function AdminPage() {
     else setSelectedProductIds((prev) => [...prev, id]);
   };
 
-  // 탭별 카운트 계산
   const counts = {
     all: products.length,
     active: products.filter((p) => p.status === "active").length,
@@ -428,7 +528,9 @@ export default function AdminPage() {
 
       {/* 사이드바 */}
       <aside
-        className={`fixed top-0 left-0 h-full bg-white border-r border-slate-200 flex flex-col shadow-sm z-50 transition-transform duration-300 w-64 p-6 ${isMobileMenuOpen ? "translate-x-0" : "-translate-x-full"} md:translate-x-0 md:static md:flex`}
+        className={`fixed top-0 left-0 h-full bg-white border-r border-slate-200 flex flex-col shadow-sm z-50 transition-transform duration-300 w-64 p-6 ${
+          isMobileMenuOpen ? "translate-x-0" : "-translate-x-full"
+        } md:translate-x-0 md:static md:flex`}
       >
         <div className="mb-10 hidden md:block">
           <h1 className="text-2xl font-black text-blue-600 tracking-tighter">
@@ -454,7 +556,11 @@ export default function AdminPage() {
                 if (tab.id === "register") setIsEditing(false);
                 setIsMobileMenuOpen(false);
               }}
-              className={`w-full flex items-center gap-3 p-4 rounded-xl font-bold transition-all active:scale-95 ${activeTab === tab.id ? "bg-blue-600 text-white shadow-md" : "text-slate-500 hover:bg-slate-100"}`}
+              className={`w-full flex items-center gap-3 p-4 rounded-xl font-bold transition-all active:scale-95 ${
+                activeTab === tab.id
+                  ? "bg-blue-600 text-white shadow-md"
+                  : "text-slate-500 hover:bg-slate-100"
+              }`}
             >
               <tab.icon size={20} /> {tab.label}
             </button>
@@ -466,7 +572,11 @@ export default function AdminPage() {
               Bot Status
             </span>
             <span
-              className={`w-2 h-2 rounded-full ${profile.bot_status === "RUNNING" ? "bg-green-500 animate-pulse" : "bg-red-400"}`}
+              className={`w-2 h-2 rounded-full ${
+                profile.bot_status === "RUNNING"
+                  ? "bg-green-500 animate-pulse"
+                  : "bg-red-400"
+              }`}
             ></span>
           </div>
           <button
@@ -479,7 +589,11 @@ export default function AdminPage() {
                 .eq("id", user.id);
               setProfile({ ...profile, bot_status: ns });
             }}
-            className={`w-full py-2.5 rounded-xl text-xs font-black shadow-sm transition-all active:scale-95 ${profile.bot_status === "RUNNING" ? "bg-white text-red-500 border border-red-100" : "bg-slate-800 text-white"}`}
+            className={`w-full py-2.5 rounded-xl text-xs font-black shadow-sm transition-all active:scale-95 ${
+              profile.bot_status === "RUNNING"
+                ? "bg-white text-red-500 border border-red-100"
+                : "bg-slate-800 text-white"
+            }`}
           >
             {profile.bot_status === "RUNNING" ? "봇 끄기" : "봇 켜기"}
           </button>
@@ -509,7 +623,6 @@ export default function AdminPage() {
               </p>
             </div>
 
-            {/* 🟢 대시보드 탭 및 삭제 버튼 */}
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
               <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide w-full md:w-auto">
                 {[
@@ -523,8 +636,12 @@ export default function AdminPage() {
                     onClick={() => {
                       setDashboardTab(tab.id as any);
                       setSelectedProductIds([]);
-                    }} // 탭 바꿀때 선택 초기화
-                    className={`px-5 py-2.5 rounded-full font-bold text-sm whitespace-nowrap transition-all ${dashboardTab === tab.id ? "bg-slate-900 text-white shadow-md" : "bg-white border border-slate-200 text-slate-500 hover:bg-slate-50"}`}
+                    }}
+                    className={`px-5 py-2.5 rounded-full font-bold text-sm whitespace-nowrap transition-all ${
+                      dashboardTab === tab.id
+                        ? "bg-slate-900 text-white shadow-md"
+                        : "bg-white border border-slate-200 text-slate-500 hover:bg-slate-50"
+                    }`}
                   >
                     {tab.label}{" "}
                     <span className="ml-1 opacity-80">{tab.count}</span>
@@ -532,7 +649,6 @@ export default function AdminPage() {
                 ))}
               </div>
 
-              {/* 🔥 [NEW] 선택 삭제 버튼 (선택된 게 있을 때만 보임) */}
               {selectedProductIds.length > 0 && (
                 <button
                   onClick={handleDeleteProducts}
@@ -543,12 +659,11 @@ export default function AdminPage() {
               )}
             </div>
 
-            {/* 🖥️ PC: 테이블 (체크박스 추가됨) */}
+            {/* 테이블 렌더링 (PC/Mobile) - 기존 코드 유지 */}
             <div className="hidden md:block bg-white rounded-[24px] border border-slate-200 shadow-sm overflow-hidden">
               <table className="w-full text-left">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 text-xs font-bold uppercase">
                   <tr>
-                    {/* 🔥 [NEW] 전체 선택 체크박스 */}
                     <th className="p-6 w-12 text-center">
                       <div
                         onClick={toggleAllProducts}
@@ -575,9 +690,12 @@ export default function AdminPage() {
                   {filteredProducts.map((p) => (
                     <tr
                       key={p.id}
-                      className={`transition-colors ${selectedProductIds.includes(p.id) ? "bg-blue-50/50" : "hover:bg-slate-50"}`}
+                      className={`transition-colors ${
+                        selectedProductIds.includes(p.id)
+                          ? "bg-blue-50/50"
+                          : "hover:bg-slate-50"
+                      }`}
                     >
-                      {/* 🔥 [NEW] 개별 선택 체크박스 */}
                       <td className="p-6 text-center">
                         <div
                           onClick={() => toggleProduct(p.id)}
@@ -647,7 +765,11 @@ export default function AdminPage() {
                         <button
                           onClick={() => copyLink(p)}
                           disabled={p.status === "sold_out"}
-                          className={`px-4 py-2 rounded-xl text-xs font-bold active:scale-95 transition-all ${p.status === "sold_out" ? "bg-slate-200 text-slate-400 cursor-not-allowed" : "bg-slate-900 text-white hover:bg-black"}`}
+                          className={`px-4 py-2 rounded-xl text-xs font-bold active:scale-95 transition-all ${
+                            p.status === "sold_out"
+                              ? "bg-slate-200 text-slate-400 cursor-not-allowed"
+                              : "bg-slate-900 text-white hover:bg-black"
+                          }`}
                         >
                           {p.status === "sold_out" ? "판매완료" : "결제링크"}
                         </button>
@@ -658,15 +780,17 @@ export default function AdminPage() {
               </table>
             </div>
 
-            {/* 📱 모바일: 카드형 (체크박스 추가됨) */}
             <div className="space-y-4 md:hidden">
               {filteredProducts.map((p) => (
                 <div
                   key={p.id}
                   onClick={() => toggleProduct(p.id)}
-                  className={`p-4 rounded-2xl border shadow-sm flex items-start gap-4 cursor-pointer transition-colors ${selectedProductIds.includes(p.id) ? "bg-blue-50 border-blue-200" : "bg-white border-slate-200"}`}
+                  className={`p-4 rounded-2xl border shadow-sm flex items-start gap-4 cursor-pointer transition-colors ${
+                    selectedProductIds.includes(p.id)
+                      ? "bg-blue-50 border-blue-200"
+                      : "bg-white border-slate-200"
+                  }`}
                 >
-                  {/* 🔥 [NEW] 모바일 체크박스 */}
                   <div className="pt-2">
                     {selectedProductIds.includes(p.id) ? (
                       <CheckSquare size={24} className="text-blue-600" />
@@ -727,8 +851,6 @@ export default function AdminPage() {
                         className="flex gap-2"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        {" "}
-                        {/* 버튼 클릭 시 체크박스 토글 방지 */}
                         <button
                           onClick={() => handleEditProduct(p)}
                           className="px-3 py-2 bg-slate-100 rounded-lg text-xs font-bold text-slate-600"
@@ -738,7 +860,11 @@ export default function AdminPage() {
                         <button
                           onClick={() => copyLink(p)}
                           disabled={p.status === "sold_out"}
-                          className={`px-3 py-2 rounded-lg text-xs font-bold text-white ${p.status === "sold_out" ? "bg-slate-300" : "bg-slate-900"}`}
+                          className={`px-3 py-2 rounded-lg text-xs font-bold text-white ${
+                            p.status === "sold_out"
+                              ? "bg-slate-300"
+                              : "bg-slate-900"
+                          }`}
                         >
                           {p.status === "sold_out" ? "완료" : "링크"}
                         </button>
@@ -751,7 +877,6 @@ export default function AdminPage() {
           </div>
         )}
 
-        {/* 상품 등록 폼 (기존 유지) */}
         {activeTab === "register" && (
           <div className="max-w-2xl mx-auto bg-white p-6 md:p-10 rounded-[32px] shadow-lg border border-slate-200 animate-in zoom-in-95">
             <h2 className="text-2xl font-black text-slate-900 mb-8">
@@ -867,14 +992,15 @@ export default function AdminPage() {
           </div>
         )}
 
-        {/* 주문 관리 (기존 유지) */}
+        {/* 주문 관리 (🔥 스마트 엑셀 업로드 추가됨) */}
         {activeTab === "orders" && (
           <div className="animate-in fade-in slide-in-from-bottom-4">
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
               <h2 className="text-2xl md:text-3xl font-black text-slate-900">
                 주문 관리
               </h2>
-              <div className="flex gap-2 w-full md:w-auto">
+              <div className="flex gap-2 w-full md:w-auto items-center">
+                {/* 🔽 택배사 선택 */}
                 <div className="relative flex-1 md:flex-none">
                   <select
                     className="w-full appearance-none bg-white border border-slate-300 text-slate-700 py-3 pl-4 pr-10 rounded-xl font-bold outline-none cursor-pointer"
@@ -894,28 +1020,31 @@ export default function AdminPage() {
                   />
                 </div>
 
-                {/* 발송 처리 버튼 */}
-                <button
-                  onClick={handleShipment}
-                  className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-3 bg-slate-900 hover:bg-black text-white rounded-xl font-bold shadow-md"
-                >
-                  <Send size={18} />{" "}
-                  <span className="hidden md:inline">발송 처리</span>
-                </button>
+                {/* 🔥 [NEW] 엑셀 업로드 버튼 */}
+                <label className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold shadow-md cursor-pointer transition-colors">
+                  <Upload size={18} />
+                  <span className="hidden md:inline">송장 업로드</span>
+                  <input
+                    type="file"
+                    ref={fileInputRef}
+                    onChange={handleExcelUpload}
+                    accept=".xlsx, .xls"
+                    className="hidden"
+                  />
+                </label>
 
+                {/* 엑셀 다운로드 */}
                 <button
                   onClick={downloadExcel}
                   className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-3 bg-green-600 hover:bg-green-700 text-white rounded-xl font-bold shadow-md"
                 >
-                  <Download size={18} />
-                  <span className="md:hidden">엑셀</span>
-                  <span className="hidden md:inline">
-                    엑셀 다운로드 ({selectedOrderIds.length})
-                  </span>
+                  <FileSpreadsheet size={18} />
+                  <span className="hidden md:inline">다운로드</span>
                 </button>
               </div>
             </div>
 
+            {/* 주문 목록 테이블 (송장번호 표시 추가) */}
             <div className="hidden md:block bg-white rounded-[24px] border border-slate-200 shadow-sm overflow-hidden">
               <table className="w-full text-left">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 text-xs font-bold uppercase">
@@ -938,6 +1067,7 @@ export default function AdminPage() {
                     <th className="p-6">상품</th>
                     <th className="p-6">구매자</th>
                     <th className="p-6">금액</th>
+                    <th className="p-6">운송장</th> {/* 🔥 송장번호 표시 */}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -972,7 +1102,7 @@ export default function AdminPage() {
                         )}
                       </td>
                       <td className="p-6 text-xs text-slate-400">
-                        {new Date(o.created_at).toLocaleString()}
+                        {new Date(o.created_at).toLocaleDateString()}
                       </td>
                       <td className="p-6 font-bold">{o.product_name}</td>
                       <td className="p-6">
@@ -983,6 +1113,9 @@ export default function AdminPage() {
                       </td>
                       <td className="p-6 font-black">
                         {(o.total_price || 0).toLocaleString()}원
+                      </td>
+                      <td className="p-6 text-xs font-bold text-slate-500">
+                        {o.tracking_number || "-"}
                       </td>
                     </tr>
                   ))}
@@ -995,7 +1128,11 @@ export default function AdminPage() {
                 <div
                   key={o.id}
                   onClick={() => toggleOrder(o.id)}
-                  className={`p-5 rounded-2xl border shadow-sm transition-colors cursor-pointer flex items-start gap-4 ${selectedOrderIds.includes(o.id) ? "bg-blue-50 border-blue-200" : "bg-white border-slate-200"}`}
+                  className={`p-5 rounded-2xl border shadow-sm transition-colors cursor-pointer flex items-start gap-4 ${
+                    selectedOrderIds.includes(o.id)
+                      ? "bg-blue-50 border-blue-200"
+                      : "bg-white border-slate-200"
+                  }`}
                 >
                   <div className="mt-1">
                     {selectedOrderIds.includes(o.id) ? (
@@ -1025,6 +1162,11 @@ export default function AdminPage() {
                     <div className="text-sm text-slate-600">
                       {o.buyer_name} ({o.buyer_phone})
                     </div>
+                    {o.tracking_number && (
+                      <div className="mt-1 text-xs text-blue-600 font-bold">
+                        🚛 {o.tracking_number}
+                      </div>
+                    )}
                     <div className="font-black text-slate-900 mt-2 text-right">
                       {(o.total_price || 0).toLocaleString()}원
                     </div>
@@ -1035,7 +1177,6 @@ export default function AdminPage() {
           </div>
         )}
 
-        {/* 가게 설정 (기존 유지) */}
         {activeTab === "settings" && (
           <div className="max-w-xl mx-auto bg-white p-6 md:p-10 rounded-[32px] shadow-lg border border-slate-200 animate-in fade-in">
             <h2 className="text-2xl font-black text-slate-900 mb-8">
