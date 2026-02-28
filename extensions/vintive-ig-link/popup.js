@@ -82,10 +82,10 @@ async function doLink() {
     });
 
     if (res?.success) {
-      setStatus(
-        STATUS.SUCCESS,
-        '<span class="icon-success">✅</span><br>연동 완료!<br><br>관리자 웹에서 확인하세요.'
-      );
+      const msg = res?.needsManualId
+        ? '<span class="icon-success">✅</span><br>연동 완료!<br><br>인스타그램 ID를 자동으로 가져오지 못했습니다.<br>관리자 웹에서 <strong>인스타그램 ID</strong>를 수동으로 입력해 주세요.'
+        : '<span class="icon-success">✅</span><br>연동 완료!<br><br>관리자 웹에서 확인하세요.';
+      setStatus(STATUS.SUCCESS, msg);
     } else {
       const errMsg =
         typeof res?.error === "string"

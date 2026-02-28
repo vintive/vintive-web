@@ -1334,6 +1334,10 @@ export default function AdminPage() {
                   <p className="text-xs text-amber-700 mt-1">
                     instagram.com에서 로그인한 뒤, 아래 버튼을 눌러 연동하세요.
                   </p>
+                  <p className="text-xs text-amber-600 mt-2">
+                    다른 계정으로 연동 시: 해당 계정으로 로그인한 뒤,{" "}
+                    <strong>인스타그램 탭을 열어두고</strong> 연동하세요. (또는 연동 후 인스타그램 ID 수동 입력)
+                  </p>
                 </div>
 
                 <p className="text-sm text-slate-600">

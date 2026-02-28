@@ -34,11 +34,21 @@ async function getInstagramCookies() {
 
 /**
  * 인스타그램 탭에서 username 추출
+ * - 활성 탭을 먼저 확인 (다른 계정으로 연동 시 현재 보고 있는 계정 우선)
  */
 async function getInstagramUsername() {
+  // 1) 활성 탭이 인스타면 먼저 사용 (현재 로그인한 계정과 일치 가능성 높음)
+  const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (activeTab?.id && /instagram\.com/.test(activeTab.url || "")) {
+    try {
+      const res = await chrome.tabs.sendMessage(activeTab.id, { type: "GET_INSTAGRAM_USERNAME" });
+      if (res?.username) return res.username;
+    } catch (e) {}
+  }
+  // 2) 그 외 인스타 탭들에서 찾기
   const tabs = await chrome.tabs.query({ url: ["https://www.instagram.com/*", "https://instagram.com/*"] });
   for (const tab of tabs) {
-    if (tab.id) {
+    if (tab.id && tab.id !== activeTab?.id) {
       try {
         const res = await chrome.tabs.sendMessage(tab.id, { type: "GET_INSTAGRAM_USERNAME" });
         if (res?.username) return res.username;
@@ -130,5 +140,9 @@ async function handleLinkInstagram(token, apiUrl, tabId) {
     return { success: false, error: err };
   }
 
-  return { success: true, message: data?.message || "연동 완료" };
+  return {
+    success: true,
+    message: data?.message || "연동 완료",
+    needsManualId: !instagramId, // username 못 가져옴 → 수동 입력 필요
+  };
 }
