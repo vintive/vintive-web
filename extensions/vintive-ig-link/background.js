@@ -1,0 +1,107 @@
+/**
+ * Vintive 인스타 연동 - Background Service Worker
+ * - instagram.com 쿠키 읽기
+ * - storageState 형식 변환
+ * - save-session API 호출
+ */
+
+importScripts("utils/storageState.js");
+
+const INSTAGRAM_DOMAINS = [
+  "https://www.instagram.com",
+  "https://instagram.com",
+  "https://.instagram.com",
+];
+
+/**
+ * instagram.com 쿠키 읽기
+ */
+async function getInstagramCookies() {
+  const allCookies = [];
+  for (const url of INSTAGRAM_DOMAINS) {
+    const cookies = await chrome.cookies.getAll({ url });
+    allCookies.push(...cookies);
+  }
+  // 중복 제거 (name + domain + path 기준)
+  const seen = new Set();
+  return allCookies.filter((c) => {
+    const key = `${c.name}:${c.domain}:${c.path}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/**
+ * 인스타그램 탭에서 username 추출
+ */
+async function getInstagramUsername() {
+  const tabs = await chrome.tabs.query({ url: ["https://www.instagram.com/*", "https://instagram.com/*"] });
+  for (const tab of tabs) {
+    if (tab.id) {
+      try {
+        const res = await chrome.tabs.sendMessage(tab.id, { type: "GET_INSTAGRAM_USERNAME" });
+        if (res?.username) return res.username;
+      } catch (e) {}
+    }
+  }
+  return null;
+}
+
+/**
+ * save-session API 호출
+ */
+async function sendSessionToApi(apiUrl, token, session, instagramId) {
+  const saveUrl = `${apiUrl.replace(/\/$/, "")}/api/instagram/save-session`;
+  const body = { token, session };
+  if (instagramId) body.instagram_id = instagramId;
+  const res = await fetch(saveUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  return { ok: res.ok, data, status: res.status };
+}
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.type === "LINK_INSTAGRAM") {
+    handleLinkInstagram(message.token, message.apiUrl)
+      .then(sendResponse)
+      .catch((err) => sendResponse({ success: false, error: err.message }));
+    return true; // 비동기 응답
+  }
+});
+
+async function handleLinkInstagram(token, apiUrl) {
+  if (!token || !apiUrl) {
+    return { success: false, error: "토큰과 API URL이 필요합니다." };
+  }
+
+  const cookies = await getInstagramCookies();
+
+  const hasSession = cookies.some(
+    (c) => c.name === "sessionid" || c.name === "ds_user_id"
+  );
+
+  if (!hasSession) {
+    return {
+      success: false,
+      error: "인스타그램 로그인 세션을 찾을 수 없습니다. instagram.com에 먼저 로그인해주세요.",
+    };
+  }
+
+  const session = self.VintiveStorageState.toPlaywrightStorageState(cookies);
+  const instagramId = await getInstagramUsername();
+
+  const { ok, data, status } = await sendSessionToApi(apiUrl, token, session, instagramId);
+
+  if (!ok) {
+    return {
+      success: false,
+      error: data?.error || `서버 오류 (${status})`,
+    };
+  }
+
+  return { success: true, message: data?.message || "연동 완료" };
+}

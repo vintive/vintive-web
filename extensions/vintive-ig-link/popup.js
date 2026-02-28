@@ -1,0 +1,125 @@
+/**
+ * Vintive 인스타 연동 - Popup UI 로직
+ */
+
+const statusEl = document.getElementById("status");
+const btnConnect = document.getElementById("btnConnect");
+
+const STATUS = {
+  IDLE: "idle",
+  LOADING: "loading",
+  SUCCESS: "success",
+  ERROR: "error",
+  NO_TOKEN: "no_token",
+};
+
+function setStatus(type, text) {
+  statusEl.className = "status-box";
+  statusEl.innerHTML = text;
+
+  switch (type) {
+    case STATUS.LOADING:
+      statusEl.classList.add("status-loading");
+      break;
+    case STATUS.SUCCESS:
+      statusEl.classList.add("status-success");
+      break;
+    case STATUS.ERROR:
+      statusEl.classList.add("status-error");
+      break;
+    case STATUS.NO_TOKEN:
+      statusEl.classList.add("status-warning");
+      break;
+    default:
+      statusEl.classList.add("status-idle");
+  }
+}
+
+async function getTokenFromAdminweb() {
+  const [tab] = await chrome.tabs.query({
+    active: true,
+    currentWindow: true,
+  });
+
+  if (!tab?.id) return { token: "", apiUrl: "" };
+
+  try {
+    const res = await chrome.tabs.sendMessage(tab.id, { type: "GET_LINK_TOKEN" });
+    return res || { token: "", apiUrl: "" };
+  } catch {
+    return { token: "", apiUrl: "" };
+  }
+}
+
+async function doLink() {
+  btnConnect.disabled = true;
+  setStatus(
+    STATUS.LOADING,
+    '<span class="spinner"></span>연동 중...'
+  );
+
+  const { token, apiUrl } = await getTokenFromAdminweb();
+
+  if (!token) {
+    setStatus(
+      STATUS.NO_TOKEN,
+      '<span class="icon-warning">⚠️</span><br>관리자 웹에서 먼저<br>"연동하기"를 눌러주세요.<br><br>그 다음 이 아이콘을 클릭하세요.'
+    );
+    btnConnect.disabled = false;
+    return;
+  }
+
+  // apiUrl이 없으면 현재 탭의 origin 사용 (adminweb과 동일 도메인)
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const baseUrl = apiUrl || (tab?.url ? new URL(tab.url).origin : "http://localhost:3000");
+
+  try {
+    const res = await chrome.runtime.sendMessage({
+      type: "LINK_INSTAGRAM",
+      token,
+      apiUrl: baseUrl,
+    });
+
+    if (res?.success) {
+      setStatus(
+        STATUS.SUCCESS,
+        '<span class="icon-success">✅</span><br>연동 완료!<br><br>관리자 웹에서 확인하세요.'
+      );
+    } else {
+      setStatus(
+        STATUS.ERROR,
+        `<span class="icon-error">❌</span><br>${res?.error || "연동 실패"}`
+      );
+    }
+  } catch (err) {
+    setStatus(
+      STATUS.ERROR,
+      `<span class="icon-error">❌</span><br>${err?.message || "오류 발생"}`
+    );
+  }
+
+  btnConnect.disabled = false;
+}
+
+async function init() {
+  const { token } = await getTokenFromAdminweb();
+
+  if (token) {
+    btnConnect.disabled = false;
+    btnConnect.textContent = "인스타그램 연동하기";
+    setStatus(
+      STATUS.IDLE,
+      "토큰이 확인되었습니다.<br>아래 버튼을 눌러 연동하세요."
+    );
+  } else {
+    btnConnect.disabled = true;
+    btnConnect.textContent = "연동하기 (먼저 웹에서 클릭)";
+    setStatus(
+      STATUS.IDLE,
+      "관리자 웹에서 '연동하기'를 누른 뒤<br>이 아이콘을 클릭하세요"
+    );
+  }
+}
+
+btnConnect.addEventListener("click", doLink);
+init();

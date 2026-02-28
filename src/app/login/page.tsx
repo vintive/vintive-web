@@ -61,10 +61,8 @@ export default function LoginPage() {
     const { error } = await supabase.auth.signInWithOAuth({
       provider: provider,
       options: {
-        // Vercel 배포 주소 또는 로컬 주소로 자동 설정
-        redirectTo: process.env.NEXT_PUBLIC_VERCEL_URL
-          ? `https://${process.env.NEXT_PUBLIC_VERCEL_URL}/admin`
-          : `${window.location.origin}/admin`,
+        // 현재 접속한 도메인으로 리다이렉트 (localhost면 localhost, Vercel이면 Vercel)
+        redirectTo: `${window.location.origin}/admin`,
         // ⚠️ 중요: 이제 비즈 앱이니까 이메일을 당당하게 요구합니다! (queryParams 삭제)
       },
     });

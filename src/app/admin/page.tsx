@@ -22,6 +22,9 @@ import {
   Upload,
   FileSpreadsheet,
   Power, // 봇 전원 아이콘 추가
+  Link2,
+  CheckCircle,
+  Copy,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 
@@ -59,6 +62,12 @@ export default function AdminPage() {
   // 🔥 [NEW] 봇 토글 로딩 상태
   const [isTogglingBot, setIsTogglingBot] = useState(false);
 
+  // 인스타그램 연동
+  const [linkTokenLoading, setLinkTokenLoading] = useState(false);
+  const [linkCommand, setLinkCommand] = useState<string | null>(null);
+  const [linkToken, setLinkToken] = useState<string | null>(null);
+  const [linkApiUrl, setLinkApiUrl] = useState<string | null>(null);
+
   // 상품 등록 폼
   const [form, setForm] = useState({
     id: null,
@@ -78,6 +87,26 @@ export default function AdminPage() {
   useEffect(() => {
     checkUser();
   }, []);
+
+  // 연동 진행 중일 때 profile 폴링 (확장 프로그램 성공 시 자동 갱신)
+  useEffect(() => {
+    if (!linkToken || !user?.id) return;
+    const refetchProfile = async () => {
+      const { data } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", user.id)
+        .single();
+      if (data?.instagram_session?.cookies?.length) {
+        setProfile(data);
+        setLinkToken(null);
+        setLinkCommand(null);
+        setLinkApiUrl(null);
+      }
+    };
+    const id = setInterval(refetchProfile, 4000);
+    return () => clearInterval(id);
+  }, [linkToken, user?.id]);
 
   const checkUser = async () => {
     const {
@@ -117,6 +146,46 @@ export default function AdminPage() {
   };
 
   // 🔥 [NEW] 봇 켜기/끄기 함수 (안전하게 분리함)
+  // 인스타그램 연동 토큰 발급
+  const handleRequestInstagramLink = async () => {
+    if (!user || linkTokenLoading) return;
+    setLinkTokenLoading(true);
+    setLinkCommand(null);
+    setLinkToken(null);
+    setLinkApiUrl(null);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) {
+        alert("로그인 세션이 없습니다. 다시 로그인해주세요.");
+        return;
+      }
+      const res = await fetch("/api/instagram/link-token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ access_token: session.access_token }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "토큰 발급 실패");
+      setLinkCommand(data.command);
+      setLinkToken(data.token);
+      setLinkApiUrl(data.apiUrl);
+    } catch (e: any) {
+      alert(e.message || "연동 준비 실패");
+    } finally {
+      setLinkTokenLoading(false);
+    }
+  };
+
+  const copyLinkCommand = async () => {
+    if (!linkCommand) return;
+    try {
+      await navigator.clipboard.writeText(linkCommand);
+      alert("명령어가 복사되었습니다!");
+    } catch {
+      alert("복사 실패");
+    }
+  };
+
   const handleToggleBot = async () => {
     if (!profile || isTogglingBot) return;
 
@@ -1244,8 +1313,97 @@ export default function AdminPage() {
                   onChange={(e) =>
                     setProfile({ ...profile, instagram_id: e.target.value })
                   }
+                  placeholder="연동 시 자동 입력됩니다"
                 />
+                <p className="text-[10px] text-slate-400 mt-1">
+                  * 연동 시 자동으로 채워집니다. 수동 입력도 가능합니다.
+                </p>
               </div>
+
+              {/* 인스타그램 연동 섹션 */}
+              <div className="p-5 rounded-2xl border-2 border-slate-200 bg-slate-50/50 space-y-4">
+                <div className="flex items-center gap-2">
+                  <Link2 className="text-pink-500" size={20} />
+                  <h3 className="font-black text-slate-900">인스타그램 연동</h3>
+                </div>
+
+                <div className="p-4 rounded-xl bg-amber-50 border-2 border-amber-200">
+                  <p className="text-sm font-bold text-amber-800">
+                    ⚠️ 인스타그램에 먼저 로그인해 주세요!
+                  </p>
+                  <p className="text-xs text-amber-700 mt-1">
+                    instagram.com에서 로그인한 뒤, 아래 버튼을 눌러 연동하세요.
+                  </p>
+                </div>
+
+                <p className="text-sm text-slate-600">
+                  봇이 본인 인스타그램 계정으로 채팅을 수집하고 DM을 보냅니다.
+                </p>
+                {profile.instagram_session?.cookies?.length > 0 ? (
+                  <div className="flex items-center gap-2 text-green-600 font-bold">
+                    <CheckCircle size={18} />
+                    연동됨
+                    {profile.instagram_id && (
+                      <span className="text-slate-500 font-medium">
+                        (@{profile.instagram_id})
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2 text-amber-600 font-bold">
+                    미연동
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={handleRequestInstagramLink}
+                  disabled={linkTokenLoading}
+                  className="flex items-center gap-2 px-5 py-3 bg-gradient-to-r from-pink-500 to-purple-600 rounded-xl text-white font-bold hover:opacity-90 transition-all disabled:opacity-50"
+                >
+                  {linkTokenLoading ? (
+                    <Loader2 size={18} className="animate-spin" />
+                  ) : (
+                    <Link2 size={18} />
+                  )}
+                  {linkTokenLoading ? "준비 중..." : "연동하기"}
+                </button>
+                {linkToken && linkApiUrl && (
+                  <div
+                    id="vintive-ig-token"
+                    data-token={linkToken}
+                    data-api-url={linkApiUrl}
+                    aria-hidden="true"
+                    className="hidden"
+                  />
+                )}
+                {linkCommand && (
+                  <div className="space-y-2 animate-in fade-in slide-in-from-bottom-2">
+                    <p className="text-sm font-bold text-green-600">
+                      👆 위 툴바의 <strong>Vintive 아이콘</strong>을 클릭하세요!
+                    </p>
+                    <details className="text-xs text-slate-500">
+                      <summary className="cursor-pointer hover:text-slate-700">
+                        터미널 사용 (고급)
+                      </summary>
+                      <div className="mt-2 space-y-1">
+                        <div className="flex gap-2">
+                          <code className="flex-1 p-3 bg-slate-900 text-green-400 rounded-lg text-[10px] overflow-x-auto font-mono">
+                            {linkCommand}
+                          </code>
+                          <button
+                            type="button"
+                            onClick={copyLinkCommand}
+                            className="p-2 bg-slate-200 hover:bg-slate-300 rounded-lg shrink-0"
+                          >
+                            <Copy size={14} />
+                          </button>
+                        </div>
+                      </div>
+                    </details>
+                  </div>
+                )}
+              </div>
+
               <div className="grid grid-cols-2 gap-4">
                 <input
                   className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl font-bold"

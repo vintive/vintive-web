@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Vintive 인스타 연동</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      width: 320px;
+      min-height: 200px;
+      padding: 20px;
+      background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+      color: #1e293b;
+    }
+    .container {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      align-items: center;
+    }
+    .logo {
+      font-size: 20px;
+      font-weight: 800;
+      color: #3b82f6;
+      letter-spacing: -0.5px;
+      margin-bottom: 4px;
+    }
+    .subtitle {
+      font-size: 12px;
+      color: #64748b;
+      margin-bottom: 12px;
+    }
+    .status-box {
+      width: 100%;
+      padding: 16px;
+      border-radius: 12px;
+      text-align: center;
+      font-size: 14px;
+      font-weight: 600;
+      transition: all 0.3s ease;
+    }
+    .status-idle {
+      background: #e2e8f0;
+      color: #475569;
+    }
+    .status-loading {
+      background: #dbeafe;
+      color: #1d4ed8;
+    }
+    .status-success {
+      background: #dcfce7;
+      color: #15803d;
+    }
+    .status-error {
+      background: #fee2e2;
+      color: #b91c1c;
+    }
+    .status-warning {
+      background: #fef3c7;
+      color: #b45309;
+    }
+    .btn {
+      width: 100%;
+      padding: 12px 20px;
+      border: none;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+      color: white;
+      box-shadow: 0 2px 8px rgba(59, 130, 246, 0.4);
+    }
+    .btn-primary:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(59, 130, 246, 0.5);
+    }
+    .btn-primary:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .hint {
+      font-size: 11px;
+      color: #94a3b8;
+      text-align: center;
+      line-height: 1.5;
+    }
+    .hint-box {
+      width: 100%;
+      padding: 12px;
+      background: #fef3c7;
+      border: 1px solid #fcd34d;
+      border-radius: 8px;
+    }
+    .hint-title {
+      font-size: 11px;
+      font-weight: 800;
+      color: #b45309;
+      margin-bottom: 4px;
+    }
+    .hint-box .hint {
+      color: #92400e;
+      text-align: left;
+    }
+    .spinner {
+      display: inline-block;
+      width: 16px;
+      height: 16px;
+      border: 2px solid rgba(29, 78, 216, 0.3);
+      border-top-color: #1d4ed8;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      vertical-align: middle;
+      margin-right: 8px;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .icon-success { font-size: 24px; margin-bottom: 4px; }
+    .icon-error { font-size: 24px; margin-bottom: 4px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="logo">Vintive.</div>
+    <div class="subtitle">인스타그램 연동</div>
+
+    <div id="status" class="status-box status-idle">
+      관리자 웹에서 '연동하기'를 누른 뒤<br>이 아이콘을 클릭하세요
+    </div>
+
+    <button id="btnConnect" class="btn btn-primary" disabled>
+      연동하기
+    </button>
+
+    <div class="hint-box">
+      <p class="hint-title">⚠️ 필수</p>
+      <p class="hint">
+        인스타그램에 먼저 로그인해 주세요!<br>
+        instagram.com에서 로그인한 뒤 이 아이콘을 클릭하세요.
+      </p>
+    </div>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>
