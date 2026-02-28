@@ -86,16 +86,16 @@ async function doLink() {
         '<span class="icon-success">✅</span><br>연동 완료!<br><br>관리자 웹에서 확인하세요.'
       );
     } else {
-      setStatus(
-        STATUS.ERROR,
-        `<span class="icon-error">❌</span><br>${res?.error || "연동 실패"}`
-      );
+      const errMsg =
+        typeof res?.error === "string"
+          ? res.error
+          : res?.error?.message || JSON.stringify(res?.error || "연동 실패");
+      setStatus(STATUS.ERROR, `<span class="icon-error">❌</span><br>${errMsg}`);
     }
   } catch (err) {
-    setStatus(
-      STATUS.ERROR,
-      `<span class="icon-error">❌</span><br>${err?.message || "오류 발생"}`
-    );
+    const errMsg =
+      err?.message || (typeof err === "object" ? JSON.stringify(err) : "오류 발생");
+    setStatus(STATUS.ERROR, `<span class="icon-error">❌</span><br>${errMsg}`);
   }
 
   btnConnect.disabled = false;

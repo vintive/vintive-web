@@ -97,10 +97,11 @@ async function handleLinkInstagram(token, apiUrl) {
   const { ok, data, status } = await sendSessionToApi(apiUrl, token, session, instagramId);
 
   if (!ok) {
-    return {
-      success: false,
-      error: data?.error || `서버 오류 (${status})`,
-    };
+    const err =
+      typeof data?.error === "string"
+        ? data.error
+        : data?.error?.message || `서버 오류 (${status})`;
+    return { success: false, error: err };
   }
 
   return { success: true, message: data?.message || "연동 완료" };
