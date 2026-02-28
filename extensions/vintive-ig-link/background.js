@@ -66,14 +66,14 @@ async function sendSessionToApi(apiUrl, token, session, instagramId) {
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === "LINK_INSTAGRAM") {
-    handleLinkInstagram(message.token, message.apiUrl)
+    handleLinkInstagram(message.token, message.apiUrl, message.tabId)
       .then(sendResponse)
       .catch((err) => sendResponse({ success: false, error: err.message }));
     return true; // 비동기 응답
   }
 });
 
-async function handleLinkInstagram(token, apiUrl) {
+async function handleLinkInstagram(token, apiUrl, tabId) {
   if (!token || !apiUrl) {
     return { success: false, error: "토큰과 API URL이 필요합니다." };
   }
@@ -94,7 +94,33 @@ async function handleLinkInstagram(token, apiUrl) {
   const session = self.VintiveStorageState.toPlaywrightStorageState(cookies);
   const instagramId = await getInstagramUsername();
 
-  const { ok, data, status } = await sendSessionToApi(apiUrl, token, session, instagramId);
+  let ok, data, status;
+
+  // tabId가 있으면 content script로 호출 (Vercel Protected deployment 통과)
+  if (tabId) {
+    try {
+      const res = await chrome.tabs.sendMessage(tabId, {
+        type: "SAVE_SESSION",
+        token,
+        session,
+        instagramId,
+      });
+      ok = res?.ok;
+      data = res?.data;
+      status = res?.status ?? 0;
+    } catch (e) {
+      // content script 없음(다른 탭) → 직접 fetch로 폴백
+      const result = await sendSessionToApi(apiUrl, token, session, instagramId);
+      ok = result.ok;
+      data = result.data;
+      status = result.status;
+    }
+  } else {
+    const result = await sendSessionToApi(apiUrl, token, session, instagramId);
+    ok = result.ok;
+    data = result.data;
+    status = result.status;
+  }
 
   if (!ok) {
     const err =

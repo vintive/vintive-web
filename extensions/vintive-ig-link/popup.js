@@ -41,13 +41,13 @@ async function getTokenFromAdminweb() {
     currentWindow: true,
   });
 
-  if (!tab?.id) return { token: "", apiUrl: "" };
+  if (!tab?.id) return { token: "", apiUrl: "", tabId: null };
 
   try {
     const res = await chrome.tabs.sendMessage(tab.id, { type: "GET_LINK_TOKEN" });
-    return res || { token: "", apiUrl: "" };
+    return { ...(res || { token: "", apiUrl: "" }), tabId: tab.id };
   } catch {
-    return { token: "", apiUrl: "" };
+    return { token: "", apiUrl: "", tabId: null };
   }
 }
 
@@ -58,7 +58,7 @@ async function doLink() {
     '<span class="spinner"></span>연동 중...'
   );
 
-  const { token, apiUrl } = await getTokenFromAdminweb();
+  const { token, apiUrl, tabId } = await getTokenFromAdminweb();
 
   if (!token) {
     setStatus(
@@ -78,6 +78,7 @@ async function doLink() {
       type: "LINK_INSTAGRAM",
       token,
       apiUrl: baseUrl,
+      tabId,
     });
 
     if (res?.success) {
