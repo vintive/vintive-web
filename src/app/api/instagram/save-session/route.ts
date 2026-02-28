@@ -50,7 +50,9 @@ export async function POST(request: NextRequest) {
 
     const supabase = createClient(supabaseUrl, serviceKey);
 
-    const updatePayload = { instagram_session: session };
+    const updatePayload: { instagram_session: unknown; instagram_id?: string } = {
+      instagram_session: session,
+    };
     if (instagram_id && typeof instagram_id === "string" && instagram_id.trim()) {
       updatePayload.instagram_id = instagram_id.trim();
     }
