@@ -45,14 +45,22 @@ create table if not exists public.orders (
   created_at timestamptz default now()
 );
 
+grant select, insert, update, delete on public.profiles to anon, authenticated;
+grant select, insert, update, delete on public.product_slots to anon, authenticated;
+grant select, insert, update, delete on public.orders to anon, authenticated;
+grant usage, select on all sequences in schema public to anon, authenticated;
+
 alter table public.profiles enable row level security;
 alter table public.product_slots enable row level security;
 alter table public.orders enable row level security;
 
+drop policy if exists "own profile" on public.profiles;
 create policy "own profile" on public.profiles
   for all using (auth.uid() = id) with check (auth.uid() = id);
+drop policy if exists "own slots" on public.product_slots;
 create policy "own slots" on public.product_slots
   for all using (auth.uid() = owner_id) with check (auth.uid() = owner_id);
+drop policy if exists "own orders" on public.orders;
 create policy "own orders" on public.orders
   for all using (auth.uid() = owner_id) with check (auth.uid() = owner_id);
 
