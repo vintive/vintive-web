@@ -7,21 +7,32 @@
 
 importScripts("utils/storageState.js");
 
-const INSTAGRAM_DOMAINS = [
-  "https://www.instagram.com",
-  "https://instagram.com",
-  "https://.instagram.com",
-];
-
 /**
  * instagram.com 쿠키 읽기
+ * - domain 기반 조회(서브도메인 포함)를 우선 사용해 누락을 방지
+ * - 각 조회를 개별 try/catch로 감싸 하나가 실패해도 전체가 중단되지 않도록 함
  */
 async function getInstagramCookies() {
   const allCookies = [];
-  for (const url of INSTAGRAM_DOMAINS) {
-    const cookies = await chrome.cookies.getAll({ url });
-    allCookies.push(...cookies);
+
+  // 1) domain 기반: instagram.com 및 모든 서브도메인 쿠키를 한 번에 (가장 확실)
+  try {
+    const byDomain = await chrome.cookies.getAll({ domain: "instagram.com" });
+    allCookies.push(...byDomain);
+  } catch (e) {
+    console.warn("[getInstagramCookies] domain 조회 실패:", e);
   }
+
+  // 2) url 기반 보강
+  for (const url of ["https://www.instagram.com", "https://instagram.com"]) {
+    try {
+      const cookies = await chrome.cookies.getAll({ url });
+      allCookies.push(...cookies);
+    } catch (e) {
+      console.warn(`[getInstagramCookies] url 조회 실패 (${url}):`, e);
+    }
+  }
+
   // 중복 제거 (name + domain + path 기준)
   const seen = new Set();
   return allCookies.filter((c) => {
@@ -56,6 +67,40 @@ async function getInstagramUsername() {
     }
   }
   return null;
+}
+
+/** adminweb이 열려있는 탭 ID 찾기 (content script로 save-session 호출용) */
+const ADMINWEB_URL_PATTERNS = [
+  "https://vintive-adminweb.vercel.app/*",
+  "https://*.vercel.app/*",
+  "http://localhost:3000/*",
+  "http://127.0.0.1:3000/*",
+];
+
+async function findAdminwebTabId(apiUrl) {
+  // apiUrl과 동일 origin인 탭을 우선
+  let preferredOrigin = "";
+  try {
+    preferredOrigin = new URL(apiUrl).origin;
+  } catch (e) {}
+
+  try {
+    const tabs = await chrome.tabs.query({ url: ADMINWEB_URL_PATTERNS });
+    if (tabs.length === 0) return null;
+    if (preferredOrigin) {
+      const match = tabs.find((t) => {
+        try {
+          return new URL(t.url).origin === preferredOrigin;
+        } catch (e) {
+          return false;
+        }
+      });
+      if (match?.id) return match.id;
+    }
+    return tabs[0]?.id ?? null;
+  } catch (e) {
+    return null;
+  }
 }
 
 /**
@@ -97,7 +142,9 @@ async function handleLinkInstagram(token, apiUrl, tabId) {
   if (!hasSession) {
     return {
       success: false,
-      error: "인스타그램 로그인 세션을 찾을 수 없습니다. instagram.com에 먼저 로그인해주세요.",
+      error:
+        `인스타그램 로그인 세션을 찾을 수 없습니다 (쿠키 ${cookies.length}개 발견). ` +
+        "instagram.com에 먼저 로그인한 뒤 다시 시도해주세요.",
     };
   }
 
@@ -106,10 +153,13 @@ async function handleLinkInstagram(token, apiUrl, tabId) {
 
   let ok, data, status;
 
-  // tabId가 있으면 content script로 호출 (Vercel Protected deployment 통과)
-  if (tabId) {
+  // content script(adminweb 페이지 컨텍스트)로 호출하면 Vercel 배포 보호를 통과.
+  // 전달받은 tabId가 adminweb이 아닐 수 있으므로, adminweb 탭을 찾아 우선 사용.
+  const saveTabId = (await findAdminwebTabId(apiUrl)) ?? tabId;
+
+  if (saveTabId) {
     try {
-      const res = await chrome.tabs.sendMessage(tabId, {
+      const res = await chrome.tabs.sendMessage(saveTabId, {
         type: "SAVE_SESSION",
         token,
         session,

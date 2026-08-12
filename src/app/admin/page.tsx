@@ -67,6 +67,7 @@ export default function AdminPage() {
   const [linkCommand, setLinkCommand] = useState<string | null>(null);
   const [linkToken, setLinkToken] = useState<string | null>(null);
   const [linkApiUrl, setLinkApiUrl] = useState<string | null>(null);
+  const [oauthLoading, setOauthLoading] = useState(false);
 
   // 상품 등록 폼
   const [form, setForm] = useState({
@@ -86,6 +87,24 @@ export default function AdminPage() {
 
   useEffect(() => {
     checkUser();
+  }, []);
+
+  // OAuth 콜백 결과 (?ig_oauth=ok|error)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const status = params.get("ig_oauth");
+    if (!status) return;
+    if (status === "ok") {
+      alert("인스타그램 공식 API 연동이 완료되었습니다.");
+      setActiveTab("settings");
+      checkUser();
+    } else {
+      const msg = params.get("msg") || "연동 실패";
+      alert(`인스타그램 연동 실패: ${decodeURIComponent(msg)}`);
+      setActiveTab("settings");
+    }
+    window.history.replaceState({}, "", "/admin");
   }, []);
 
   // 연동 진행 중일 때 profile 폴링 (확장 프로그램 성공 시 자동 갱신)
@@ -173,6 +192,31 @@ export default function AdminPage() {
       alert(e.message || "연동 준비 실패");
     } finally {
       setLinkTokenLoading(false);
+    }
+  };
+
+  const handleInstagramOAuthLink = async () => {
+    if (!user || oauthLoading) return;
+    setOauthLoading(true);
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!session?.access_token) {
+        alert("로그인 세션이 없습니다. 다시 로그인해주세요.");
+        return;
+      }
+      const res = await fetch("/api/instagram/oauth/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ access_token: session.access_token }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "OAuth 시작 실패");
+      window.location.href = data.authorizeUrl;
+    } catch (e: any) {
+      alert(e.message || "공식 API 연동 시작 실패");
+      setOauthLoading(false);
     }
   };
 
@@ -1343,34 +1387,62 @@ export default function AdminPage() {
                 <p className="text-sm text-slate-600">
                   봇이 본인 인스타그램 계정으로 채팅을 수집하고 DM을 보냅니다.
                 </p>
-                {profile.instagram_session?.cookies?.length > 0 ? (
-                  <div className="flex items-center gap-2 text-green-600 font-bold">
-                    <CheckCircle size={18} />
-                    연동됨
-                    {profile.instagram_id && (
-                      <span className="text-slate-500 font-medium">
-                        (@{profile.instagram_id})
-                      </span>
-                    )}
+                {profile.instagram_access_token ||
+                profile.instagram_session?.cookies?.length > 0 ? (
+                  <div className="flex flex-col gap-1 text-green-600 font-bold">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle size={18} />
+                      연동됨
+                      {profile.instagram_id && (
+                        <span className="text-slate-500 font-medium">
+                          (@{profile.instagram_id})
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-xs font-medium text-slate-500">
+                      {profile.instagram_link_method === "oauth" ||
+                      profile.instagram_access_token
+                        ? "방식: 공식 API (OAuth)"
+                        : "방식: 쿠키(확장 프로그램)"}
+                    </span>
                   </div>
                 ) : (
                   <div className="flex items-center gap-2 text-amber-600 font-bold">
                     미연동
                   </div>
                 )}
-                <button
-                  type="button"
-                  onClick={handleRequestInstagramLink}
-                  disabled={linkTokenLoading}
-                  className="flex items-center gap-2 px-5 py-3 bg-gradient-to-r from-pink-500 to-purple-600 rounded-xl text-white font-bold hover:opacity-90 transition-all disabled:opacity-50"
-                >
-                  {linkTokenLoading ? (
-                    <Loader2 size={18} className="animate-spin" />
-                  ) : (
-                    <Link2 size={18} />
-                  )}
-                  {linkTokenLoading ? "준비 중..." : "연동하기"}
-                </button>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <button
+                    type="button"
+                    onClick={handleInstagramOAuthLink}
+                    disabled={oauthLoading}
+                    className="flex items-center justify-center gap-2 px-5 py-3 bg-gradient-to-r from-pink-500 to-purple-600 rounded-xl text-white font-bold hover:opacity-90 transition-all disabled:opacity-50"
+                  >
+                    {oauthLoading ? (
+                      <Loader2 size={18} className="animate-spin" />
+                    ) : (
+                      <Link2 size={18} />
+                    )}
+                    {oauthLoading ? "이동 중..." : "공식 API로 연동"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleRequestInstagramLink}
+                    disabled={linkTokenLoading}
+                    className="flex items-center justify-center gap-2 px-5 py-3 bg-white border-2 border-slate-200 rounded-xl text-slate-700 font-bold hover:bg-slate-50 transition-all disabled:opacity-50"
+                  >
+                    {linkTokenLoading ? (
+                      <Loader2 size={18} className="animate-spin" />
+                    ) : (
+                      <Link2 size={18} />
+                    )}
+                    {linkTokenLoading ? "준비 중..." : "확장으로 연동 (폴백)"}
+                  </button>
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  권장: Professional(비즈니스/크리에이터) 계정으로 「공식 API로
+                  연동」. Meta 앱 설정 전에는 확장 폴백을 사용하세요.
+                </p>
                 {linkToken && linkApiUrl && (
                   <div
                     id="vintive-ig-token"

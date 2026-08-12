@@ -35,20 +35,46 @@ function setStatus(type, text) {
   }
 }
 
-async function getTokenFromAdminweb() {
-  const [tab] = await chrome.tabs.query({
-    active: true,
-    currentWindow: true,
-  });
+const ADMINWEB_URL_PATTERNS = [
+  "https://vintive-adminweb.vercel.app/*",
+  "https://*.vercel.app/*",
+  "http://localhost:3000/*",
+  "http://127.0.0.1:3000/*",
+];
 
-  if (!tab?.id) return { token: "", apiUrl: "", tabId: null };
+async function readTokenFromTab(tabId) {
+  try {
+    const res = await chrome.tabs.sendMessage(tabId, { type: "GET_LINK_TOKEN" });
+    if (res?.token) {
+      return { token: res.token, apiUrl: res.apiUrl || "", tabId };
+    }
+  } catch {}
+  return null;
+}
+
+/**
+ * adminweb 페이지에서 연동 토큰 읽기
+ * - 활성 탭 우선, 없으면 열려있는 모든 adminweb 탭을 탐색
+ *   → 인스타그램 탭을 활성화한 채 아이콘을 눌러도 동작
+ */
+async function getTokenFromAdminweb() {
+  const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (activeTab?.id) {
+    const r = await readTokenFromTab(activeTab.id);
+    if (r) return r;
+  }
 
   try {
-    const res = await chrome.tabs.sendMessage(tab.id, { type: "GET_LINK_TOKEN" });
-    return { ...(res || { token: "", apiUrl: "" }), tabId: tab.id };
-  } catch {
-    return { token: "", apiUrl: "", tabId: null };
-  }
+    const tabs = await chrome.tabs.query({ url: ADMINWEB_URL_PATTERNS });
+    for (const tab of tabs) {
+      if (tab.id && tab.id !== activeTab?.id) {
+        const r = await readTokenFromTab(tab.id);
+        if (r) return r;
+      }
+    }
+  } catch {}
+
+  return { token: "", apiUrl: "", tabId: null };
 }
 
 async function doLink() {
