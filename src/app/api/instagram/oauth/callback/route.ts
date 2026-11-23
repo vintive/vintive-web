@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { subscribeWebhooks } from "@/lib/instagram-graph";
 import {
   exchangeCodeForShortLivedToken,
   exchangeForLongLivedToken,
@@ -60,6 +61,12 @@ export async function GET(request: NextRequest) {
     });
 
     const me = await fetchInstagramMe(longLived.access_token);
+    if (me.account_type && me.account_type === "PERSONAL") {
+      return adminRedirect(origin, {
+        ig_oauth: "error",
+        msg: "professional_account_required",
+      });
+    }
     const igUserId = String(me.user_id || me.id || short.user_id);
     const username = me.username || null;
     const expiresAt = new Date(
@@ -94,6 +101,17 @@ export async function GET(request: NextRequest) {
       return adminRedirect(origin, {
         ig_oauth: "error",
         msg: "db_save_failed",
+      });
+    }
+
+    // 구독 실패해도 토큰 저장은 유지 (재연동/재시도로 복구 가능)
+    try {
+      await subscribeWebhooks(longLived.access_token);
+    } catch (e: any) {
+      console.error("[oauth/callback] subscribeWebhooks", e);
+      return adminRedirect(origin, {
+        ig_oauth: "error",
+        msg: "webhook_subscribe_failed",
       });
     }
 
