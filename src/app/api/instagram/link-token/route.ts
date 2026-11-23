@@ -36,8 +36,24 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "로그인이 필요합니다." }, { status: 401 });
     }
 
+    // 토큰마다 고유 ID(jti)를 두고 DB에 저장한다. save-session이 이 값을 한 번만 받아준다.
+    // 새로 발급하면 값이 덮어써져 이전 토큰은 자동으로 무효가 된다.
+    const jti = crypto.randomUUID();
+    const serviceKey =
+      process.env.SUPABASE_SERVICE_ROLE_KEY ?? supabaseAnonKey;
+    const { error: jtiError } = await createClient(supabaseUrl, serviceKey)
+      .from("profiles")
+      .update({ ig_link_jti: jti })
+      .eq("id", user.id);
+
+    if (jtiError) {
+      console.error("[link-token] jti 저장 실패", jtiError);
+      return NextResponse.json({ error: "토큰 발급 실패" }, { status: 500 });
+    }
+
     const token = await new SignJWT({ profileId: user.id, purpose: "ig_link" })
       .setProtectedHeader({ alg: "HS256" })
+      .setJti(jti)
       .setExpirationTime("10m")
       .sign(new TextEncoder().encode(secret));
 
