@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { supabase } from "@/lib/supabase";
 import { useRouter, useParams } from "next/navigation";
 import {
   Loader2,
@@ -19,6 +18,7 @@ declare global {
 
 export default function PaymentPage() {
   const params = useParams();
+  const payKey = Array.isArray(params.id) ? params.id[0] : params.id;
   const router = useRouter();
   const [product, setProduct] = useState<any>(null);
   const [profile, setProfile] = useState<any>(null);
@@ -79,27 +79,24 @@ export default function PaymentPage() {
   };
 
   const fetchProduct = async () => {
-    const productId = Array.isArray(params.id) ? params.id[0] : params.id;
+    const productId = payKey;
     if (!productId) return;
 
-    const { data, error } = await supabase
-      .from("product_slots")
-      .select("*, profiles(*)")
-      .eq("payment_key", productId)
-      .single();
+    const res = await fetch(`/api/pay/${productId}`);
+    const data = res.ok ? await res.json() : null;
 
-    if (error || !data) {
+    if (!data?.product) {
       alert("상품 정보를 불러올 수 없습니다.");
       return;
     }
-    if (data.status === "sold_out") {
+    if (data.product.status === "sold_out") {
       alert("이미 판매된 상품입니다.");
       router.replace("/");
       return;
     }
 
-    setProduct(data);
-    setProfile(data.profiles);
+    setProduct(data.product);
+    setProfile(data.profile);
     setLoading(false);
   };
 
@@ -143,23 +140,17 @@ export default function PaymentPage() {
     setLoading(true);
 
     try {
-      const { error } = await supabase.from("orders").insert({
-        product_id: product.id,
-        owner_id: product.owner_id,
-        buyer_name: buyerName,
-        buyer_phone: buyerPhone,
-        address: address,
-        detail_address: detailAddress,
-        total_price: product.price,
-        product_name: product.name,
+      const res = await fetch(`/api/pay/${payKey}/order`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ buyerName, buyerPhone, address, detailAddress }),
       });
-
-      if (error) throw error;
-
-      await supabase
-        .from("product_slots")
-        .update({ status: "sold_out" })
-        .eq("id", product.id);
+      if (res.status === 409) {
+        alert("이미 판매된 상품입니다.");
+        router.replace("/");
+        return;
+      }
+      if (!res.ok) throw new Error("주문 저장에 실패했습니다.");
 
       setLoading(false);
       setIsSuccess(true);
