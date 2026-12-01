@@ -4,6 +4,81 @@ Newest entry on top. See `CLAUDE.md` for when to add an entry here vs. a ticket.
 
 ---
 
+## 2026-12-02 - 공개 DB 정책 닫음(006), 결제 페이지를 서버 API로 이전
+
+결제 페이지(`/pay`)가 비로그인 구매자용이라 브라우저에서 anon 키로 `profiles(*)` 조인 조회, `orders` 생성, `product_slots` 수정을 직접 하고 있었고, 그 때문에 `profiles`·`orders`·`product_slots`에 조건이 `true`인 공개 정책이 열려 있었음(비로그인으로 조회 가능함을 확인).
+- 조치: 결제 페이지를 `GET /api/pay/<key>`(필요 컬럼만 반환), `POST /api/pay/<key>/order`(서버가 가격·상품명을 슬롯에서 읽고, 슬롯을 조건부 update로 선점해 중복 주문 방지)로 이전. 마이그레이션 `006`이 대상 6개 테이블의 기존 정책을 모두 제거하고 RLS를 켜며 anon 권한을 회수, 소유자(`auth.uid()`) 기준 정책을 새로 만듦. 실행 후 비로그인 조회가 전부 401로 막힌 것과 관리자 화면 정상 동작을 확인.
+- 노출 가능성이 있었던 값(시험 계정의 만료되지 않는 인스타 토큰, 테스트 프로필의 쿠키 세션, 입금 계좌, 주문 연락처)은 교체·정리 대상. 인스타 토큰은 앱 접근 제거 후 재생성.
+- S2(service role 키 폴백)도 `link-token`, `save-session`, `oauth/callback`에서 anon 대체를 없애고 키가 없으면 오류를 내도록 수정.
+- 교훈: 비로그인 화면이 DB를 직접 읽는 구조는 RLS를 열어 둘 수밖에 없다. 비로그인 경로는 서버 API(service role)로 필요한 컬럼만 돌려줄 것.
+
+---
+
+## 2026-12-02 - 폴링 방식 E2E 성공, EC2는 가벼운 폴러로 전환 (Playwright 봇 정지)
+
+시험 계정 라이브에서 `live_media` 감지 → 댓글 조회 → 낙찰(`award_winner`) → private reply 결제 링크 DM 도착까지 전 과정이 동작함. 개발 모드(Standard Access)에서 Advanced Access·Live 전환 없이 가능.
+- 구성: EC2에 `poller` 컨테이너(Node, Chromium 없음, 메모리 약 33MB)가 OAuth 셀러의 라이브를 30초마다 확인하고, 방송 중 댓글을 4~20초마다 조회해 adminweb `POST /api/instagram/ingest`(Bearer `INGEST_SECRET`)로 전달. 낙찰·DM 로직은 adminweb `handleLiveComment` 한 곳에 둠.
+- 기존 Playwright 봇 컨테이너는 쿠키 방식 실사용 셀러가 없어 정지하고 재시작 정책을 `no`로 바꿈(코드는 폴백으로 남김). OAuth 토큰이 있는 프로필은 봇 감시 대상에서 제외하도록 코드도 수정(vintive-bot PR #5, 초안).
+- 한계: 셀러가 스스로 연동하려면 Advanced Access(사업자 인증 + App Review)가 필요하고, 그 전에는 앱에 Instagram 테스터로 초대한 소수 셀러만 가능. 1단계 OAuth는 Unified Login 기준으로 재작성 필요. 폴링 간격은 레이트 리밋 검증 전.
+- 서버 `~/vintive_Saas`가 `main`이 아니라 `feat/live-comment-poller` 브랜치를 보고 있음 → PR 병합 후 `main`으로 되돌릴 것.
+
+---
+
+## 2026-12-02 - 개발 모드에서 라이브 댓글은 웹훅 대신 조회로 받을 수 있음 (폴링 전환 검토)
+
+`live_comments` 웹훅이 막혀 있어 조회 방식을 시험함. 시험 계정으로 라이브를 켠 상태에서 확인된 것: `GET /{ig-id}/live_media`가 방송 중 라이브 객체를 돌려줌(`media_product_type`은 `FEED`로 표기), 그 ID의 `/comments`로 구매자 댓글("4번")이 읽힘, `POST /{ig-id}/messages`(recipient=comment_id) private reply가 성공해 구매자 DM에 "라이브에 남긴 댓글에 응답했습니다" 형태로 도착.
+- 결론: Advanced Access·사업자 인증·App Review 없이도 공식 API만으로 라이브 주문 자동화가 가능. 서버리스(Vercel Hobby, Cron 하루 1회)로는 주기 조회가 어려워 EC2를 Playwright 없는 가벼운 폴러로 유지하는 구조를 검토. 따라서 EC2를 끄는 시점은 이 폴러가 대체될 때까지 늦춰짐.
+- 주의: 시험 계정 사용자 이름이 EC2 봇 로그의 감시 대상(`nows_ious`)과 같아 봇과 폴러가 같은 라이브를 동시에 처리할 수 있음. 진행 전 확인 필요.
+- 티켓: `tickets/2026-12-02-live-comment-polling.md`
+
+---
+
+## 2026-12-01 - 개발 모드에서도 일반 댓글 웹훅은 수신됨, 라이브 댓글은 미확인
+
+Unified Login 앱(개발 모드)에서 Instagram 테스터 계정 기준으로 웹훅 수신을 단계별로 확인함.
+- 확인됨: 대시보드 샘플 `live_comments`는 서명 검증까지 통과, 계정 구독(`subscribed_apps`)에 `live_comments`·`comments`·`messages` 등록, **일반 게시물 댓글(`comments`) 실제 이벤트가 Vercel 프리뷰까지 도착**. 문서의 "Advanced Access·Live 필요"와 달리 개발 모드에서도 테스터 계정의 실제 이벤트는 옴.
+- 확인됨(12-02): **친한 친구 라이브와 전체 공개 라이브(`nows_ious`, 팔로워 1,278명 계정) 모두 `live_comments` 이벤트가 오지 않음.** 같은 시험 계정의 일반 게시물 댓글(`comments`)은 도착함 → 계정·구독·서명은 정상이고 **`live_comments`만 개발 모드(Standard Access)에서 막혀 있는 것으로 판단**(문서의 "Advanced Access 필요"와 일치). 해결하려면 Business Verification + App Review 후 Live 전환이 필요하거나, 웹훅 대신 `live_media`·댓글 조회 폴링을 쓰는 대안을 시험해야 함.
+- 테스트 토큰은 대시보드 "액세스 토큰 생성"으로 발급(만료 없음)해 `profiles`에 직접 저장. 이 DB(`VIntive_slot`)에는 마이그레이션 `003`(인스타 컬럼)이 빠져 있어서 먼저 실행함.
+
+---
+
+## 2026-12-01 - 새 Meta 앱은 Instagram Login 불가, Unified Login으로 전환 필요 (1단계 OAuth 재작성)
+
+새로 만든 Meta 앱 대시보드에 "최신 앱에서는 Instagram 로그인이 포함된 API 설정을 사용할 수 없습니다"가 표시됨. 문서(migration guide)에도 "Newly created apps can't set up the Instagram API with Instagram Login"이라고 되어 있어, 1단계로 만든 OAuth(`instagram_business_*` 스코프, `graph.instagram.com`, 60일 토큰)는 새 앱에서 쓸 수 없음. 기존 앱이 없었으므로(`META_INSTAGRAM_APP_ID` 값이 비어 있었음) 새 방식으로 간다.
+- Unified Login: Facebook Login for Business 구성(`config_id`) 기반. 인가 URL은 `facebook.com/dialog/oauth?client_id=&config_id=&redirect_uri=&response_type=code`, 토큰 교환은 `graph.facebook.com`(Meta 앱 ID·시크릿), 토큰은 클라이언트 비즈니스에 속한 시스템 사용자 토큰(구성에 따라 만료 없음), 모든 호출이 `graph.facebook.com`. 권한 이름은 `instagram_basic`·`instagram_manage_comments`·`instagram_manage_messages`.
+- 셀러는 Facebook 페이지 없이 인스타 프로페셔널 계정만으로 연결 가능(문서). 인스타 계정은 `GET /me/assigned_instagram_accounts`로 조회.
+- 영향: `instagram-oauth.ts`, `oauth/start`·`callback`, `instagram-graph.ts`의 호스트·엔드포인트, 환경변수(Meta 앱 ID/시크릿 + config_id)를 고쳐야 함. 토큰 갱신 Cron은 만료 없는 토큰이면 불필요할 수 있음.
+- 개발 모드 테스트는 대시보드에서 Instagram Tester로 토큰을 발급(Generate token, 1회만 표시)해 `profiles`에 직접 넣으면 OAuth 재작성 전에도 웹훅·private reply E2E를 먼저 확인할 수 있음.
+
+---
+
+## 2026-12-01 - Meta 문서상 live_comments는 Advanced Access·Live 모드 요구 (MVP 가정 재검증 필요)
+
+Phase 2 문서는 "개발 모드 + 테스터 계정이면 App Review 없이 웹훅까지 가능"으로 가정했지만, Meta 웹훅 문서(setup)에는 "Advanced Access is required for `comments` and `live_comments` notifications", "앱이 Live여야 알림을 받음"이라고 적혀 있음. 개발 모드에서 역할 보유 계정에 웹훅이 오는지는 문서에 명시가 없어 **미확인**.
+- 결정: 테스트 계정으로 실제 라이브 E2E를 먼저 해서 이벤트가 오는지 확인. 오지 않으면 App Review(Advanced Access) + Live 전환이 선행 조건이 되고, 그동안 EC2 Playwright 봇을 폴백이 아닌 주력으로 유지.
+- 대시보드 웹훅 설정에서 **Include Values**를 켜야 payload에 `changes[].value`가 들어옴(핸들러가 이 값을 읽음).
+
+---
+
+## 2026-12-01 - 실제 사용 중인 Supabase 프로젝트는 `VIntive_slot` 하나
+
+대시보드에 프로젝트가 둘(`Vintive` ap-southeast-1, `VIntive_slot` ap-northeast-2·NANO)이라 헷갈림. vintive-web `.env.local`, vintive-bot `.env`(로컬·EC2), EC2의 옛 Python 프로젝트(`~/vintive_slot`)가 모두 같은 ref를 가리키고, 그 주소(`supabase.com/dashboard/project/<ref>`)로 열면 `VIntive_slot`임.
+- 마이그레이션·SQL은 **`VIntive_slot`** 의 SQL Editor에서 실행할 것.
+- `Vintive`(ap-southeast-1)는 코드 어디에서도 참조하지 않음. 복원(restoring) 중이어도 서비스와 무관. 정리 여부는 미정.
+- 오래 쉰 Supabase 프로젝트는 비활성으로 일시중지될 수 있으니, 재개할 때 대시보드 상태를 먼저 볼 것.
+
+---
+
+## 2026-12-01 - Phase 2 웹훅 주문 처리: 봇에 없던 동시성·중복 위험 때문에 DB 함수 추가
+
+vintive-bot(Playwright)의 낙찰 로직을 adminweb으로 옮기며 두 가지 위험을 확인함. 봇은 한 프로세스가 댓글을 순서대로 처리해 문제가 없었지만 웹훅은 다름.
+- **동시 처리:** Vercel 함수가 병렬 실행돼 재고 1개 상품에 두 댓글이 동시에 오면 둘 다 낙찰될 수 있음(확인 후 insert가 원자적이지 않음).
+- **웹훅 재전송:** 응답이 늦으면 Meta가 같은 이벤트를 다시 보내 중복 낙찰·DM이 생길 수 있음.
+- 결정: 마이그레이션 `005`로 `candidates.comment_id` 유니크 + 슬롯 행 잠금(`FOR UPDATE`) 안에서 판정하는 DB 함수 `award_winner`를 추가. service role만 실행 가능(`REVOKE ... FROM anon, authenticated`). 마이그레이션은 Supabase SQL Editor에서 수동 실행.
+- `supabase-admin.ts`는 service role 키가 없으면 anon으로 조용히 폴백하지 않고 오류를 냄(리뷰 S2 대응). 테스트 러너 없이 `scripts/verify-order-parser.mjs`로 검증.
+
+---
+
 ## 2026-12-01 - EC2 재개: 디스크 100%의 원인은 Docker 이전 후 남은 죽은 pm2 프로세스
 
 EC2를 다시 켜니 디스크가 100%였고 Docker 봇이 `ERR_INSUFFICIENT_RESOURCES`로 인스타 접속에 실패하고 있었음.
@@ -56,5 +131,5 @@ Playwright 스크래핑/DM(EC2 봇)의 계정 밴 리스크·UI 취약성 때문
 `vintive_adminweb` + `vintive_Saas` + 공유 Supabase + 크롬 확장을 통째로 점검함.
 - `docs/ARCHITECTURE.md` 신규 — 구성요소, 데이터 흐름(라이브 채팅 → 낙찰 → DM → 결제폼 → 주문 → 발송), DB 스키마, 배포/환경변수, 봇 실행 모드 정리.
 - `docs/REVIEW_2026-08-30.md` 신규 — 발견 이슈 19건을 심각도순 정리.
-- 최우선(Critical): S1 Supabase RLS 미검증(anon 키로 전체 DB 접근 가능성), S2 service role 키 조용한 폴백, S3 결제/입금 검증 부재. 그다음 S4(낙찰자↔주문자 미연결), S5(주문 키워드 substring 매칭 오탐).
+- 점검에서 나온 보안 항목은 수정한 뒤에 기록한다. S1(Supabase RLS)은 2026-12-02 마이그레이션 `006`으로 해결, S2(service role 키 폴백)도 같은 날 해결.
 - 아직 코드 수정은 안 함. 문서만.
