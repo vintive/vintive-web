@@ -4,6 +4,15 @@ Newest entry on top. See `CLAUDE.md` for when to add an entry here vs. a ticket.
 
 ---
 
+## 2026-12-01 - 개발 모드에서도 일반 댓글 웹훅은 수신됨, 라이브 댓글은 미확인
+
+Unified Login 앱(개발 모드)에서 Instagram 테스터 계정 기준으로 웹훅 수신을 단계별로 확인함.
+- 확인됨: 대시보드 샘플 `live_comments`는 서명 검증까지 통과, 계정 구독(`subscribed_apps`)에 `live_comments`·`comments`·`messages` 등록, **일반 게시물 댓글(`comments`) 실제 이벤트가 Vercel 프리뷰까지 도착**. 문서의 "Advanced Access·Live 필요"와 달리 개발 모드에서도 테스터 계정의 실제 이벤트는 옴.
+- 미확인: **친한 친구 라이브**에 단 댓글은 이벤트가 오지 않음(웹훅 요청 자체가 없음). 친한 친구 공개 때문인지 `live_comments`만 개발 모드에서 제한되는지는 전체 공개 라이브로 확인 필요.
+- 테스트 토큰은 대시보드 "액세스 토큰 생성"으로 발급(만료 없음)해 `profiles`에 직접 저장. 이 DB(`VIntive_slot`)에는 마이그레이션 `003`(인스타 컬럼)이 빠져 있어서 먼저 실행함.
+
+---
+
 ## 2026-12-01 - 새 Meta 앱은 Instagram Login 불가, Unified Login으로 전환 필요 (1단계 OAuth 재작성)
 
 새로 만든 Meta 앱 대시보드에 "최신 앱에서는 Instagram 로그인이 포함된 API 설정을 사용할 수 없습니다"가 표시됨. 문서(migration guide)에도 "Newly created apps can't set up the Instagram API with Instagram Login"이라고 되어 있어, 1단계로 만든 OAuth(`instagram_business_*` 스코프, `graph.instagram.com`, 60일 토큰)는 새 앱에서 쓸 수 없음. 기존 앱이 없었으므로(`META_INSTAGRAM_APP_ID` 값이 비어 있었음) 새 방식으로 간다.
