@@ -4,6 +4,15 @@ Newest entry on top. See `CLAUDE.md` for when to add an entry here vs. a ticket.
 
 ---
 
+## 2026-12-01 - 실제 사용 중인 Supabase 프로젝트는 `VIntive_slot` 하나
+
+대시보드에 프로젝트가 둘(`Vintive` ap-southeast-1, `VIntive_slot` ap-northeast-2·NANO)이라 헷갈림. vintive-web `.env.local`, vintive-bot `.env`(로컬·EC2), EC2의 옛 Python 프로젝트(`~/vintive_slot`)가 모두 같은 ref를 가리키고, 그 주소(`supabase.com/dashboard/project/<ref>`)로 열면 `VIntive_slot`임.
+- 마이그레이션·SQL은 **`VIntive_slot`** 의 SQL Editor에서 실행할 것.
+- `Vintive`(ap-southeast-1)는 코드 어디에서도 참조하지 않음. 복원(restoring) 중이어도 서비스와 무관. 정리 여부는 미정.
+- 오래 쉰 Supabase 프로젝트는 비활성으로 일시중지될 수 있으니, 재개할 때 대시보드 상태를 먼저 볼 것.
+
+---
+
 ## 2026-12-01 - Phase 2 웹훅 주문 처리: 봇에 없던 동시성·중복 위험 때문에 DB 함수 추가
 
 vintive-bot(Playwright)의 낙찰 로직을 adminweb으로 옮기며 두 가지 위험을 확인함. 봇은 한 프로세스가 댓글을 순서대로 처리해 문제가 없었지만 웹훅은 다름.
