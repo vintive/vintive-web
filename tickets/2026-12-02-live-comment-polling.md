@@ -15,6 +15,7 @@
 - [ ] 레이트 리밋 대응: 폴링 간격, `x-app-usage` / `x-business-use-case-usage` 헤더 확인, 라이브 종료 시 조회 중단
 - [x] Playwright 봇과 중복 처리 방지(같은 계정이 `getMonitorableProfiles`에 있을 때)
 - [x] 시험 계정 E2E: 라이브 → "4번" 댓글 → 폴러 → 낙찰 → DM → `/pay` 링크
+- [ ] 운영 전환: Vercel **Production**에 `INGEST_SECRET`·`APP_BASE_URL`(웹훅 쓰면 `META_APP_SECRET`·`INSTAGRAM_WEBHOOK_VERIFY_TOKEN`)을 추가하고, 서버 `.env`의 `INGEST_BASE_URL`을 프로덕션으로 바꾸거나 제거, 서버를 `main`으로 복귀(vintive-bot PR #5 병합 후)
 - [ ] 웹훅 코드는 유지(Advanced Access 획득 시 `handleLiveComment`를 그대로 사용)
 
 ## Implementation Notes
