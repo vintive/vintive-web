@@ -39,8 +39,11 @@ export async function POST(request: Request) {
     // 토큰마다 고유 ID(jti)를 두고 DB에 저장한다. save-session이 이 값을 한 번만 받아준다.
     // 새로 발급하면 값이 덮어써져 이전 토큰은 자동으로 무효가 된다.
     const jti = crypto.randomUUID();
-    const serviceKey =
-      process.env.SUPABASE_SERVICE_ROLE_KEY ?? supabaseAnonKey;
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!serviceKey) {
+      console.error("[link-token] SUPABASE_SERVICE_ROLE_KEY가 없습니다.");
+      return NextResponse.json({ error: "서버 설정 오류" }, { status: 500 });
+    }
     const { error: jtiError } = await createClient(supabaseUrl, serviceKey)
       .from("profiles")
       .update({ ig_link_jti: jti })

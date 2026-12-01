@@ -4,6 +4,16 @@ Newest entry on top. See `CLAUDE.md` for when to add an entry here vs. a ticket.
 
 ---
 
+## 2026-12-02 - 공개 DB 정책 닫음(006), 결제 페이지를 서버 API로 이전
+
+결제 페이지(`/pay`)가 비로그인 구매자용이라 브라우저에서 anon 키로 `profiles(*)` 조인 조회, `orders` 생성, `product_slots` 수정을 직접 하고 있었고, 그 때문에 `profiles`·`orders`·`product_slots`에 조건이 `true`인 공개 정책이 열려 있었음(비로그인으로 조회 가능함을 확인).
+- 조치: 결제 페이지를 `GET /api/pay/<key>`(필요 컬럼만 반환), `POST /api/pay/<key>/order`(서버가 가격·상품명을 슬롯에서 읽고, 슬롯을 조건부 update로 선점해 중복 주문 방지)로 이전. 마이그레이션 `006`이 대상 6개 테이블의 기존 정책을 모두 제거하고 RLS를 켜며 anon 권한을 회수, 소유자(`auth.uid()`) 기준 정책을 새로 만듦. 실행 후 비로그인 조회가 전부 401로 막힌 것과 관리자 화면 정상 동작을 확인.
+- 노출 가능성이 있었던 값(시험 계정의 만료되지 않는 인스타 토큰, 테스트 프로필의 쿠키 세션, 입금 계좌, 주문 연락처)은 교체·정리 대상. 인스타 토큰은 앱 접근 제거 후 재생성.
+- S2(service role 키 폴백)도 `link-token`, `save-session`, `oauth/callback`에서 anon 대체를 없애고 키가 없으면 오류를 내도록 수정.
+- 교훈: 비로그인 화면이 DB를 직접 읽는 구조는 RLS를 열어 둘 수밖에 없다. 비로그인 경로는 서버 API(service role)로 필요한 컬럼만 돌려줄 것.
+
+---
+
 ## 2026-12-02 - 폴링 방식 E2E 성공, EC2는 가벼운 폴러로 전환 (Playwright 봇 정지)
 
 시험 계정 라이브에서 `live_media` 감지 → 댓글 조회 → 낙찰(`award_winner`) → private reply 결제 링크 DM 도착까지 전 과정이 동작함. 개발 모드(Standard Access)에서 Advanced Access·Live 전환 없이 가능.
@@ -121,5 +131,5 @@ Playwright 스크래핑/DM(EC2 봇)의 계정 밴 리스크·UI 취약성 때문
 `vintive_adminweb` + `vintive_Saas` + 공유 Supabase + 크롬 확장을 통째로 점검함.
 - `docs/ARCHITECTURE.md` 신규 — 구성요소, 데이터 흐름(라이브 채팅 → 낙찰 → DM → 결제폼 → 주문 → 발송), DB 스키마, 배포/환경변수, 봇 실행 모드 정리.
 - `docs/REVIEW_2026-08-30.md` 신규 — 발견 이슈 19건을 심각도순 정리.
-- 최우선(Critical): S1 Supabase RLS 미검증(anon 키로 전체 DB 접근 가능성), S2 service role 키 조용한 폴백, S3 결제/입금 검증 부재. 그다음 S4(낙찰자↔주문자 미연결), S5(주문 키워드 substring 매칭 오탐).
+- 점검에서 나온 보안 항목은 수정한 뒤에 기록한다. S1(Supabase RLS)은 2026-12-02 마이그레이션 `006`으로 해결, S2(service role 키 폴백)도 같은 날 해결.
 - 아직 코드 수정은 안 함. 문서만.
