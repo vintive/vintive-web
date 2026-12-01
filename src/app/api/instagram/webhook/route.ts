@@ -5,12 +5,18 @@ import { handleLiveComment } from "@/lib/auction";
 
 function isValidSignature(rawBody: string, header: string | null) {
   if (!header?.startsWith("sha256=")) return false;
-  const { appSecret } = getInstagramAppCredentials();
-  const expected = createHmac("sha256", appSecret).update(rawBody).digest();
   const received = Buffer.from(header.slice("sha256=".length), "hex");
-  return (
-    received.length === expected.length && timingSafeEqual(received, expected)
-  );
+  // 서명 키가 Instagram 앱 시크릿인지 Meta 앱 기본 시크릿인지 문서가 모호해 둘 다 허용
+  const secrets = [
+    getInstagramAppCredentials().appSecret,
+    process.env.META_APP_SECRET,
+  ].filter((v): v is string => !!v);
+  return secrets.some((secret) => {
+    const expected = createHmac("sha256", secret).update(rawBody).digest();
+    return (
+      received.length === expected.length && timingSafeEqual(received, expected)
+    );
+  });
 }
 
 /**
@@ -52,16 +58,20 @@ export async function POST(request: NextRequest) {
 
   const baseUrl = process.env.APP_BASE_URL ?? request.nextUrl.origin;
   for (const entry of payload?.entry ?? []) {
-    for (const change of entry?.changes ?? []) {
+    // Instagram Login 예시는 field/value가 entry 바로 아래에 오는 형태도 있어 둘 다 처리
+    const changes = entry?.changes ?? (entry?.field ? [entry] : []);
+    for (const change of changes) {
       if (change.field !== "live_comments") continue;
       const v = change.value;
       console.log("[ig-webhook] live_comment", entry.id, JSON.stringify(v));
-      if (!v?.id || !v?.from?.username || typeof v?.text !== "string") continue;
+      // 댓글 ID 키가 payload 형태에 따라 comment_id 또는 id
+      const commentId = v?.comment_id ?? v?.id;
+      if (!commentId || !v?.from?.username || typeof v?.text !== "string") continue;
       after(() =>
         handleLiveComment(
           {
             igUserId: String(entry.id),
-            commentId: String(v.id),
+            commentId: String(commentId),
             username: v.from.username,
             text: v.text,
           },
