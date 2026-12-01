@@ -4,6 +4,15 @@ Newest entry on top. See `CLAUDE.md` for when to add an entry here vs. a ticket.
 
 ---
 
+## 2026-12-02 - 개발 모드에서 라이브 댓글은 웹훅 대신 조회로 받을 수 있음 (폴링 전환 검토)
+
+`live_comments` 웹훅이 막혀 있어 조회 방식을 시험함. 시험 계정으로 라이브를 켠 상태에서 확인된 것: `GET /{ig-id}/live_media`가 방송 중 라이브 객체를 돌려줌(`media_product_type`은 `FEED`로 표기), 그 ID의 `/comments`로 구매자 댓글("4번")이 읽힘, `POST /{ig-id}/messages`(recipient=comment_id) private reply가 성공해 구매자 DM에 "라이브에 남긴 댓글에 응답했습니다" 형태로 도착.
+- 결론: Advanced Access·사업자 인증·App Review 없이도 공식 API만으로 라이브 주문 자동화가 가능. 서버리스(Vercel Hobby, Cron 하루 1회)로는 주기 조회가 어려워 EC2를 Playwright 없는 가벼운 폴러로 유지하는 구조를 검토. 따라서 EC2를 끄는 시점은 이 폴러가 대체될 때까지 늦춰짐.
+- 주의: 시험 계정 사용자 이름이 EC2 봇 로그의 감시 대상(`nows_ious`)과 같아 봇과 폴러가 같은 라이브를 동시에 처리할 수 있음. 진행 전 확인 필요.
+- 티켓: `tickets/2026-12-02-live-comment-polling.md`
+
+---
+
 ## 2026-12-01 - 개발 모드에서도 일반 댓글 웹훅은 수신됨, 라이브 댓글은 미확인
 
 Unified Login 앱(개발 모드)에서 Instagram 테스터 계정 기준으로 웹훅 수신을 단계별로 확인함.
