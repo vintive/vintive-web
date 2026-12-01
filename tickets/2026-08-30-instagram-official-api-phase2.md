@@ -32,3 +32,4 @@ MVP 단계에서는 App Review 불필요 — 개발 모드 + Instagram 테스터
  
 - 2026-12-01 Meta 공식 문서 재조사 결과(Instagram Login 기준): `live_comments`는 웹훅 문서상 Advanced Access + 앱 Live 요구(개발 모드 역할 보유 계정 수신 여부는 문서에 없어 미확인), Live 방송 중에만 private reply 가능·수신자당 1회, 방송 종료 후에는 구매자가 먼저 DM을 보내야 24시간 안에 답장 가능. 프로덕션 전환에는 Business Verification + App Review가 문서상 필요.
 - payload 키가 형태별로 다름(`comment_id` vs `id`, `entry.changes[]` vs entry 바로 아래 `field`)이라 웹훅 파서가 둘 다 처리하도록 수정. 서명 키(Instagram 앱 시크릿 vs 앱 기본 시크릿)도 문서가 모호해 `META_APP_SECRET`(선택)까지 허용.
+- 2026-12-01 스코프 드리프트: 새 Meta 앱은 Instagram Login을 쓸 수 없고 Unified Login만 가능 → 1단계 OAuth(`instagram-oauth.ts`, `oauth/*`, `instagram-graph.ts` 호스트·엔드포인트)를 Unified Login 기준으로 재작성해야 함. 상세는 `records/log.md` 2026-12-01 항목.

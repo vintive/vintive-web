@@ -4,6 +4,16 @@ Newest entry on top. See `CLAUDE.md` for when to add an entry here vs. a ticket.
 
 ---
 
+## 2026-12-01 - 새 Meta 앱은 Instagram Login 불가, Unified Login으로 전환 필요 (1단계 OAuth 재작성)
+
+새로 만든 Meta 앱 대시보드에 "최신 앱에서는 Instagram 로그인이 포함된 API 설정을 사용할 수 없습니다"가 표시됨. 문서(migration guide)에도 "Newly created apps can't set up the Instagram API with Instagram Login"이라고 되어 있어, 1단계로 만든 OAuth(`instagram_business_*` 스코프, `graph.instagram.com`, 60일 토큰)는 새 앱에서 쓸 수 없음. 기존 앱이 없었으므로(`META_INSTAGRAM_APP_ID` 값이 비어 있었음) 새 방식으로 간다.
+- Unified Login: Facebook Login for Business 구성(`config_id`) 기반. 인가 URL은 `facebook.com/dialog/oauth?client_id=&config_id=&redirect_uri=&response_type=code`, 토큰 교환은 `graph.facebook.com`(Meta 앱 ID·시크릿), 토큰은 클라이언트 비즈니스에 속한 시스템 사용자 토큰(구성에 따라 만료 없음), 모든 호출이 `graph.facebook.com`. 권한 이름은 `instagram_basic`·`instagram_manage_comments`·`instagram_manage_messages`.
+- 셀러는 Facebook 페이지 없이 인스타 프로페셔널 계정만으로 연결 가능(문서). 인스타 계정은 `GET /me/assigned_instagram_accounts`로 조회.
+- 영향: `instagram-oauth.ts`, `oauth/start`·`callback`, `instagram-graph.ts`의 호스트·엔드포인트, 환경변수(Meta 앱 ID/시크릿 + config_id)를 고쳐야 함. 토큰 갱신 Cron은 만료 없는 토큰이면 불필요할 수 있음.
+- 개발 모드 테스트는 대시보드에서 Instagram Tester로 토큰을 발급(Generate token, 1회만 표시)해 `profiles`에 직접 넣으면 OAuth 재작성 전에도 웹훅·private reply E2E를 먼저 확인할 수 있음.
+
+---
+
 ## 2026-12-01 - Meta 문서상 live_comments는 Advanced Access·Live 모드 요구 (MVP 가정 재검증 필요)
 
 Phase 2 문서는 "개발 모드 + 테스터 계정이면 App Review 없이 웹훅까지 가능"으로 가정했지만, Meta 웹훅 문서(setup)에는 "Advanced Access is required for `comments` and `live_comments` notifications", "앱이 Live여야 알림을 받음"이라고 적혀 있음. 개발 모드에서 역할 보유 계정에 웹훅이 오는지는 문서에 명시가 없어 **미확인**.
