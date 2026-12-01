@@ -4,6 +4,16 @@ Newest entry on top. See `CLAUDE.md` for when to add an entry here vs. a ticket.
 
 ---
 
+## 2026-12-01 - Phase 2 웹훅 주문 처리: 봇에 없던 동시성·중복 위험 때문에 DB 함수 추가
+
+vintive-bot(Playwright)의 낙찰 로직을 adminweb으로 옮기며 두 가지 위험을 확인함. 봇은 한 프로세스가 댓글을 순서대로 처리해 문제가 없었지만 웹훅은 다름.
+- **동시 처리:** Vercel 함수가 병렬 실행돼 재고 1개 상품에 두 댓글이 동시에 오면 둘 다 낙찰될 수 있음(확인 후 insert가 원자적이지 않음).
+- **웹훅 재전송:** 응답이 늦으면 Meta가 같은 이벤트를 다시 보내 중복 낙찰·DM이 생길 수 있음.
+- 결정: 마이그레이션 `005`로 `candidates.comment_id` 유니크 + 슬롯 행 잠금(`FOR UPDATE`) 안에서 판정하는 DB 함수 `award_winner`를 추가. service role만 실행 가능(`REVOKE ... FROM anon, authenticated`). 마이그레이션은 Supabase SQL Editor에서 수동 실행.
+- `supabase-admin.ts`는 service role 키가 없으면 anon으로 조용히 폴백하지 않고 오류를 냄(리뷰 S2 대응). 테스트 러너 없이 `scripts/verify-order-parser.mjs`로 검증.
+
+---
+
 ## 2026-12-01 - EC2 재개: 디스크 100%의 원인은 Docker 이전 후 남은 죽은 pm2 프로세스
 
 EC2를 다시 켜니 디스크가 100%였고 Docker 봇이 `ERR_INSUFFICIENT_RESOURCES`로 인스타 접속에 실패하고 있었음.

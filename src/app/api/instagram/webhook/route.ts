@@ -1,6 +1,7 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { createHmac, timingSafeEqual } from "crypto";
 import { getInstagramAppCredentials } from "@/lib/instagram-oauth";
+import { handleLiveComment } from "@/lib/auction";
 
 function isValidSignature(rawBody: string, header: string | null) {
   if (!header?.startsWith("sha256=")) return false;
@@ -33,7 +34,7 @@ export async function GET(request: NextRequest) {
 /**
  * POST /api/instagram/webhook
  * X-Hub-Signature-256 검증 후 이벤트 파싱.
- * 주문 처리(auction.ts → private reply)는 다음 단계에서 연결.
+ * 200을 먼저 응답한 뒤 after()에서 주문 처리(auction.ts → private reply).
  */
 export async function POST(request: NextRequest) {
   const rawBody = await request.text();
@@ -49,11 +50,24 @@ export async function POST(request: NextRequest) {
     return new NextResponse("Bad request", { status: 400 });
   }
 
+  const baseUrl = process.env.APP_BASE_URL ?? request.nextUrl.origin;
   for (const entry of payload?.entry ?? []) {
     for (const change of entry?.changes ?? []) {
-      if (change.field === "live_comments") {
-        console.log("[ig-webhook] live_comment", entry.id, change.value);
-      }
+      if (change.field !== "live_comments") continue;
+      const v = change.value;
+      console.log("[ig-webhook] live_comment", entry.id, JSON.stringify(v));
+      if (!v?.id || !v?.from?.username || typeof v?.text !== "string") continue;
+      after(() =>
+        handleLiveComment(
+          {
+            igUserId: String(entry.id),
+            commentId: String(v.id),
+            username: v.from.username,
+            text: v.text,
+          },
+          baseUrl,
+        ).catch((e) => console.error("[ig-webhook] 처리 실패", e)),
+      );
     }
   }
 
