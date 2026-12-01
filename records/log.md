@@ -8,7 +8,7 @@ Newest entry on top. See `CLAUDE.md` for when to add an entry here vs. a ticket.
 
 Unified Login 앱(개발 모드)에서 Instagram 테스터 계정 기준으로 웹훅 수신을 단계별로 확인함.
 - 확인됨: 대시보드 샘플 `live_comments`는 서명 검증까지 통과, 계정 구독(`subscribed_apps`)에 `live_comments`·`comments`·`messages` 등록, **일반 게시물 댓글(`comments`) 실제 이벤트가 Vercel 프리뷰까지 도착**. 문서의 "Advanced Access·Live 필요"와 달리 개발 모드에서도 테스터 계정의 실제 이벤트는 옴.
-- 미확인: **친한 친구 라이브**에 단 댓글은 이벤트가 오지 않음(웹훅 요청 자체가 없음). 친한 친구 공개 때문인지 `live_comments`만 개발 모드에서 제한되는지는 전체 공개 라이브로 확인 필요.
+- 확인됨(12-02): **친한 친구 라이브와 전체 공개 라이브(팔로워 0명 시험 계정) 모두 `live_comments` 이벤트가 오지 않음.** 같은 시험 계정의 일반 게시물 댓글(`comments`)은 도착함 → 계정·구독·서명은 정상이고 **`live_comments`만 개발 모드(Standard Access)에서 막혀 있는 것으로 판단**(문서의 "Advanced Access 필요"와 일치). 해결하려면 Business Verification + App Review 후 Live 전환이 필요하거나, 웹훅 대신 `live_media`·댓글 조회 폴링을 쓰는 대안을 시험해야 함.
 - 테스트 토큰은 대시보드 "액세스 토큰 생성"으로 발급(만료 없음)해 `profiles`에 직접 저장. 이 DB(`VIntive_slot`)에는 마이그레이션 `003`(인스타 컬럼)이 빠져 있어서 먼저 실행함.
 
 ---
