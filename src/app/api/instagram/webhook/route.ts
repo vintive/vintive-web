@@ -59,8 +59,15 @@ export async function POST(request: NextRequest) {
   for (const entry of payload?.entry ?? []) {
     // Instagram Login 예시는 field/value가 entry 바로 아래에 오는 형태도 있어 둘 다 처리
     const changes = entry?.changes ?? (entry?.field ? [entry] : []);
+    if (!changes.length) {
+      console.log("[ig-webhook] entry keys", Object.keys(entry ?? {}).join(","));
+    }
     for (const change of changes) {
-      if (change.field !== "live_comments") continue;
+      if (change.field !== "live_comments") {
+        // 수신 여부 진단용: 값은 남기지 않고 필드 이름만 기록
+        console.log("[ig-webhook] other field", change.field);
+        continue;
+      }
       const v = change.value;
       console.log("[ig-webhook] live_comment", entry.id, JSON.stringify(v));
       // 댓글 ID 키가 payload 형태에 따라 comment_id 또는 id
