@@ -4,6 +4,18 @@ Newest entry on top. See `CLAUDE.md` for when to add an entry here vs. a ticket.
 
 ---
 
+## 2026-12-01 - EC2 재개: 디스크 100%의 원인은 Docker 이전 후 남은 죽은 pm2 프로세스
+
+EC2를 다시 켜니 디스크가 100%였고 Docker 봇이 `ERR_INSUFFICIENT_RESOURCES`로 인스타 접속에 실패하고 있었음.
+- **원인:** 옛 pm2 `vintive-bot`이 없는 `~/vintive_Saas/dist/bot.js`를 실행하려다 `MODULE_NOT_FOUND`로 1,600회+ 재시작 루프. 에러 로그 3GB + `pm2.log` 869MB가 쌓여 19GB 디스크를 채움. 디스크가 차자 Chromium이 리소스 부족 오류를 냄.
+- **왜 이런 구조였나(추정, 로그 파일 날짜 기준):** 2월 초에는 pm2로 `vintive-admin`·`vintive-pay`·`vintive-bot`을 돌렸고, 이후 봇을 Docker(`docker compose`, `restart: always`)로 옮기면서 `dist/bot.js`를 지웠지만 pm2 쪽은 정리하지 않음. pm2는 `pm2-ubuntu.service`가 부팅마다 `~/.pm2/dump.pm2`에 저장된 목록을 되살리는 구조라, `pm2 delete`만으로는 부족하고 `pm2 save --force`로 dump까지 비워야 영구히 사라짐. pm2는 기본적으로 로그 로테이션이 없어(`pm2-logrotate` 미설치) 로그가 무한히 커짐.
+- **교훈:** 실행 방식을 바꿀 때(pm2 → Docker) 옛 방식의 등록(pm2 dump, systemd 서비스)을 같이 제거할 것. 서버 재개 시 `df -h /`를 먼저 볼 것.
+- **조치:** pm2 프로세스 삭제·dump 비움, pm2 로그 truncate, 안 쓰는 Docker 이미지·빌드 캐시 정리 → 디스크 63%. Docker 봇 재시작 후 정상 감시 확인.
+- **IP:** 퍼블릭 IP가 바뀌었지만(탄력적 IP 없음) 봇은 아웃바운드 전용이라 영향 없음. SSH 접속 주소만 새로 확인하면 됨.
+- **레포 이름:** GitHub 레포가 `vintive-web`/`vintive-bot`으로 바뀜. 서버 remote의 `DreamingLeopard74/vintive_Saas`는 같은 레포로 자동 전달됨(별개 레포 아님). 서버 코드(`41b1746`)는 조직 `main`보다 11커밋 뒤처져 있음(주문 슬롯 매칭 수정 등 미반영).
+
+---
+
 ## 2026-11-23 - 빈티브 프로젝트 일시 중단, EC2(Vintive-Sever) 중지
 
 비용 절감을 위해 EC2 인스턴스(Vintive-Sever, t3.small, ap-northeast-2)를 중지함. 재개 시점은 미정, 재개할 때 사용자가 알려주면 그때 재시작 가이드를 제공하기로 함.
