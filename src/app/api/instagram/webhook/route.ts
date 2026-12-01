@@ -5,11 +5,10 @@ import { handleLiveComment } from "@/lib/auction";
 function isValidSignature(rawBody: string, header: string | null) {
   if (!header?.startsWith("sha256=")) return false;
   const received = Buffer.from(header.slice("sha256=".length), "hex");
-  // 서명 키가 Instagram 앱 시크릿인지 Meta 앱 기본 시크릿인지 문서가 모호해 둘 다 허용
-  const secrets = [
-    process.env.META_APP_SECRET,
-    process.env.META_INSTAGRAM_APP_SECRET,
-  ].filter((v): v is string => !!v);
+  // 서명 키는 Meta 앱 시크릿
+  const secrets = [process.env.META_APP_SECRET].filter(
+    (v): v is string => !!v,
+  );
   return secrets.some((secret) => {
     const expected = createHmac("sha256", secret).update(rawBody).digest();
     return (

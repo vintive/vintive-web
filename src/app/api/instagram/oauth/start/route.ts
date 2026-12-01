@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import {
-  buildAuthorizeUrl,
+  buildLoginUrl,
   createOAuthState,
-  getInstagramAppCredentials,
+  getMetaAppCredentials,
   getOAuthRedirectUri,
 } from "@/lib/instagram-oauth";
 
@@ -27,8 +27,9 @@ export async function POST(request: Request) {
     }
 
     let appId: string;
+    let configId: string;
     try {
-      ({ appId } = getInstagramAppCredentials());
+      ({ appId, configId } = getMetaAppCredentials());
     } catch (e: any) {
       return NextResponse.json(
         { error: e.message || "Meta 앱 설정이 없습니다." },
@@ -49,7 +50,7 @@ export async function POST(request: Request) {
     const origin = request.headers.get("origin");
     const redirectUri = getOAuthRedirectUri(origin);
     const state = await createOAuthState(user.id);
-    const authorizeUrl = buildAuthorizeUrl({ appId, redirectUri, state });
+    const authorizeUrl = buildLoginUrl({ appId, configId, redirectUri, state });
 
     return NextResponse.json({ authorizeUrl, redirectUri });
   } catch (e: any) {

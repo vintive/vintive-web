@@ -1,20 +1,18 @@
 import { SignJWT, jwtVerify } from "jose";
 
-const SCOPES = [
-  "instagram_business_basic",
-  "instagram_business_manage_comments",
-  "instagram_business_manage_messages",
-].join(",");
+// Unified Login(Facebook Login for Business 구성): 권한은 구성(config_id)에 정의되어 있어 scope를 보내지 않는다.
+const GRAPH = "https://graph.facebook.com/v27.0";
 
-export function getInstagramAppCredentials() {
-  const appId = process.env.META_INSTAGRAM_APP_ID;
-  const appSecret = process.env.META_INSTAGRAM_APP_SECRET;
-  if (!appId || !appSecret) {
+export function getMetaAppCredentials() {
+  const appId = process.env.META_APP_ID;
+  const appSecret = process.env.META_APP_SECRET;
+  const configId = process.env.INSTAGRAM_CONFIG_ID;
+  if (!appId || !appSecret || !configId) {
     throw new Error(
-      "META_INSTAGRAM_APP_ID / META_INSTAGRAM_APP_SECRET 이 설정되지 않았습니다.",
+      "META_APP_ID / META_APP_SECRET / INSTAGRAM_CONFIG_ID 가 설정되지 않았습니다.",
     );
   }
-  return { appId, appSecret };
+  return { appId, appSecret, configId };
 }
 
 export function getOAuthRedirectUri(requestOrigin?: string | null) {
@@ -29,19 +27,21 @@ export function getOAuthRedirectUri(requestOrigin?: string | null) {
   return `${origin.replace(/\/$/, "")}/api/instagram/oauth/callback`;
 }
 
-export function buildAuthorizeUrl(params: {
+export function buildLoginUrl(params: {
   appId: string;
+  configId: string;
   redirectUri: string;
   state: string;
 }) {
   const q = new URLSearchParams({
     client_id: params.appId,
+    config_id: params.configId,
     redirect_uri: params.redirectUri,
     response_type: "code",
-    scope: SCOPES,
+    override_default_response_type: "true",
     state: params.state,
   });
-  return `https://www.instagram.com/oauth/authorize?${q.toString()}`;
+  return `https://www.facebook.com/dialog/oauth?${q.toString()}`;
 }
 
 export async function createOAuthState(profileId: string) {
@@ -66,76 +66,41 @@ export async function verifyOAuthState(state: string) {
   return payload.profileId as string;
 }
 
-/** authorization code → short-lived token */
-export async function exchangeCodeForShortLivedToken(params: {
+/** authorization code → 시스템 사용자 액세스 토큰 (구성에 따라 만료 없음) */
+export async function exchangeCodeForToken(params: {
   code: string;
   redirectUri: string;
   appId: string;
   appSecret: string;
 }) {
-  const body = new URLSearchParams({
+  const q = new URLSearchParams({
     client_id: params.appId,
     client_secret: params.appSecret,
-    grant_type: "authorization_code",
     redirect_uri: params.redirectUri,
     code: params.code,
   });
-  const res = await fetch("https://api.instagram.com/oauth/access_token", {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body,
-  });
-  const data = await res.json();
+  const res = await fetch(`${GRAPH}/oauth/access_token?${q.toString()}`);
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(
-      data?.error_message || data?.error?.message || "숏 토큰 교환 실패",
-    );
+    throw new Error(data?.error?.message || "토큰 교환 실패");
   }
   return data as {
     access_token: string;
-    user_id: number | string;
+    token_type?: string;
+    expires_in?: number; // 만료 없는 토큰이면 없음
   };
 }
 
-/** short-lived → long-lived (~60 days) */
-export async function exchangeForLongLivedToken(params: {
-  shortLivedToken: string;
-  appSecret: string;
-}) {
+/** 연동한 셀러가 공유한 인스타그램 프로페셔널 계정 목록 */
+export async function fetchAssignedInstagramAccounts(accessToken: string) {
   const q = new URLSearchParams({
-    grant_type: "ig_exchange_token",
-    client_secret: params.appSecret,
-    access_token: params.shortLivedToken,
-  });
-  const res = await fetch(
-    `https://graph.instagram.com/access_token?${q.toString()}`,
-  );
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data?.error?.message || "롱 토큰 교환 실패");
-  }
-  return data as {
-    access_token: string;
-    token_type: string;
-    expires_in: number;
-  };
-}
-
-export async function fetchInstagramMe(accessToken: string) {
-  const q = new URLSearchParams({
-    fields: "user_id,username,name,account_type",
+    fields: "id,username",
     access_token: accessToken,
   });
-  const res = await fetch(`https://graph.instagram.com/v25.0/me?${q.toString()}`);
-  const data = await res.json();
+  const res = await fetch(`${GRAPH}/me/assigned_instagram_accounts?${q.toString()}`);
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data?.error?.message || "Instagram me 조회 실패");
+    throw new Error(data?.error?.message || "인스타그램 계정 조회 실패");
   }
-  return data as {
-    user_id?: string;
-    id?: string;
-    username?: string;
-    name?: string;
-    account_type?: string;
-  };
+  return (data.data ?? []) as Array<{ id: string; username?: string }>;
 }
