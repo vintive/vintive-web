@@ -4,6 +4,14 @@ Newest entry on top. See `CLAUDE.md` for when to add an entry here vs. a ticket.
 
 ---
 
+## 2026-12-01 - Meta 문서상 live_comments는 Advanced Access·Live 모드 요구 (MVP 가정 재검증 필요)
+
+Phase 2 문서는 "개발 모드 + 테스터 계정이면 App Review 없이 웹훅까지 가능"으로 가정했지만, Meta 웹훅 문서(setup)에는 "Advanced Access is required for `comments` and `live_comments` notifications", "앱이 Live여야 알림을 받음"이라고 적혀 있음. 개발 모드에서 역할 보유 계정에 웹훅이 오는지는 문서에 명시가 없어 **미확인**.
+- 결정: 테스트 계정으로 실제 라이브 E2E를 먼저 해서 이벤트가 오는지 확인. 오지 않으면 App Review(Advanced Access) + Live 전환이 선행 조건이 되고, 그동안 EC2 Playwright 봇을 폴백이 아닌 주력으로 유지.
+- 대시보드 웹훅 설정에서 **Include Values**를 켜야 payload에 `changes[].value`가 들어옴(핸들러가 이 값을 읽음).
+
+---
+
 ## 2026-12-01 - 실제 사용 중인 Supabase 프로젝트는 `VIntive_slot` 하나
 
 대시보드에 프로젝트가 둘(`Vintive` ap-southeast-1, `VIntive_slot` ap-northeast-2·NANO)이라 헷갈림. vintive-web `.env.local`, vintive-bot `.env`(로컬·EC2), EC2의 옛 Python 프로젝트(`~/vintive_slot`)가 모두 같은 ref를 가리키고, 그 주소(`supabase.com/dashboard/project/<ref>`)로 열면 `VIntive_slot`임.
