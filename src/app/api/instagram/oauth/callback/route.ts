@@ -106,7 +106,7 @@ export async function GET(request: NextRequest) {
 
     // 구독 실패해도 토큰 저장은 유지 (재연동/재시도로 복구 가능)
     try {
-      await subscribeWebhooks(longLived.access_token);
+      await subscribeWebhooks(igUserId, longLived.access_token);
     } catch (e: any) {
       console.error("[oauth/callback] subscribeWebhooks", e);
       return adminRedirect(origin, {

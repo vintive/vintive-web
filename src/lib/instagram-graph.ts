@@ -1,5 +1,6 @@
-const GRAPH = "https://graph.instagram.com";
-const GRAPH_V = `${GRAPH}/v25.0`;
+// Unified Login(Facebook Login for Business) 토큰은 graph.facebook.com에서만 동작한다.
+const GRAPH = "https://graph.facebook.com";
+const GRAPH_V = `${GRAPH}/v27.0`;
 
 const WEBHOOK_FIELDS = "live_comments,comments,messages";
 
@@ -38,27 +39,13 @@ export async function sendPrivateReply(
 }
 
 /** 셀러 계정의 웹훅 구독 등록 (live_comments, comments, messages) */
-export async function subscribeWebhooks(token: string) {
+export async function subscribeWebhooks(igId: string, token: string) {
   const q = new URLSearchParams({
     subscribed_fields: WEBHOOK_FIELDS,
     access_token: token,
   });
-  const res = await fetch(`${GRAPH}/me/subscribed_apps?${q.toString()}`, {
+  const res = await fetch(`${GRAPH_V}/${igId}/subscribed_apps?${q.toString()}`, {
     method: "POST",
   });
   return (await parse(res, "웹훅 구독 등록 실패")) as { success: boolean };
-}
-
-/** long-lived 토큰 갱신 (발급 24시간 이후, 만료 전에만 가능) */
-export async function refreshLongLivedToken(token: string) {
-  const q = new URLSearchParams({
-    grant_type: "ig_refresh_token",
-    access_token: token,
-  });
-  const res = await fetch(`${GRAPH}/refresh_access_token?${q.toString()}`);
-  return (await parse(res, "토큰 갱신 실패")) as {
-    access_token: string;
-    token_type: string;
-    expires_in: number;
-  };
 }

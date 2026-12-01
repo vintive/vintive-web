@@ -1,6 +1,5 @@
 import { after, NextRequest, NextResponse } from "next/server";
 import { createHmac, timingSafeEqual } from "crypto";
-import { getInstagramAppCredentials } from "@/lib/instagram-oauth";
 import { handleLiveComment } from "@/lib/auction";
 
 function isValidSignature(rawBody: string, header: string | null) {
@@ -8,8 +7,8 @@ function isValidSignature(rawBody: string, header: string | null) {
   const received = Buffer.from(header.slice("sha256=".length), "hex");
   // 서명 키가 Instagram 앱 시크릿인지 Meta 앱 기본 시크릿인지 문서가 모호해 둘 다 허용
   const secrets = [
-    getInstagramAppCredentials().appSecret,
     process.env.META_APP_SECRET,
+    process.env.META_INSTAGRAM_APP_SECRET,
   ].filter((v): v is string => !!v);
   return secrets.some((secret) => {
     const expected = createHmac("sha256", secret).update(rawBody).digest();
