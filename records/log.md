@@ -4,6 +4,16 @@ Newest entry on top. See `CLAUDE.md` for when to add an entry here vs. a ticket.
 
 ---
 
+## 2026-12-02 - 폴링 방식 E2E 성공, EC2는 가벼운 폴러로 전환 (Playwright 봇 정지)
+
+시험 계정 라이브에서 `live_media` 감지 → 댓글 조회 → 낙찰(`award_winner`) → private reply 결제 링크 DM 도착까지 전 과정이 동작함. 개발 모드(Standard Access)에서 Advanced Access·Live 전환 없이 가능.
+- 구성: EC2에 `poller` 컨테이너(Node, Chromium 없음, 메모리 약 33MB)가 OAuth 셀러의 라이브를 30초마다 확인하고, 방송 중 댓글을 4~20초마다 조회해 adminweb `POST /api/instagram/ingest`(Bearer `INGEST_SECRET`)로 전달. 낙찰·DM 로직은 adminweb `handleLiveComment` 한 곳에 둠.
+- 기존 Playwright 봇 컨테이너는 쿠키 방식 실사용 셀러가 없어 정지하고 재시작 정책을 `no`로 바꿈(코드는 폴백으로 남김). OAuth 토큰이 있는 프로필은 봇 감시 대상에서 제외하도록 코드도 수정(vintive-bot PR #5, 초안).
+- 한계: 셀러가 스스로 연동하려면 Advanced Access(사업자 인증 + App Review)가 필요하고, 그 전에는 앱에 Instagram 테스터로 초대한 소수 셀러만 가능. 1단계 OAuth는 Unified Login 기준으로 재작성 필요. 폴링 간격은 레이트 리밋 검증 전.
+- 서버 `~/vintive_Saas`가 `main`이 아니라 `feat/live-comment-poller` 브랜치를 보고 있음 → PR 병합 후 `main`으로 되돌릴 것.
+
+---
+
 ## 2026-12-02 - 개발 모드에서 라이브 댓글은 웹훅 대신 조회로 받을 수 있음 (폴링 전환 검토)
 
 `live_comments` 웹훅이 막혀 있어 조회 방식을 시험함. 시험 계정으로 라이브를 켠 상태에서 확인된 것: `GET /{ig-id}/live_media`가 방송 중 라이브 객체를 돌려줌(`media_product_type`은 `FEED`로 표기), 그 ID의 `/comments`로 구매자 댓글("4번")이 읽힘, `POST /{ig-id}/messages`(recipient=comment_id) private reply가 성공해 구매자 DM에 "라이브에 남긴 댓글에 응답했습니다" 형태로 도착.
