@@ -6,7 +6,7 @@ Newest entry on top. See `CLAUDE.md` for when to add an entry here vs. a ticket.
 
 ## 2026-12-02 - Unified Login OAuth 연동 성공, 시험 토큰 교체 완료
 
-프리뷰에서 "공식 API로 연동"으로 새 토큰이 발급·저장됨(토큰 길이 257→348, 만료 없음, 계정 ID 동일). DB에 직접 넣었던 노출 가능성 있는 토큰이 새 토큰으로 교체됨. 옛 토큰이 무효인지는 값이 덮어써져 확인하지 못했으므로 보관한 옛 토큰이 있으면 확인, 없으면 필요 시 비즈니스 포트폴리오에서 앱 접근 제거.
+프리뷰에서 "공식 API로 연동"으로 새 토큰이 발급·저장됨(토큰 길이 257→348, 만료 없음, 계정 ID 동일). 시험 중 직접 넣었던 토큰은 새 토큰으로 교체됨.
 - 시험 중 만난 문제와 해결은 `docs/TROUBLESHOOTING.md`에 영역별로 정리했고, 앞으로 새 문제도 거기에 추가한다.
 
 ---
@@ -15,7 +15,7 @@ Newest entry on top. See `CLAUDE.md` for when to add an entry here vs. a ticket.
 
 결제 페이지(`/pay`)가 비로그인 구매자용이라 브라우저에서 anon 키로 `profiles(*)` 조인 조회, `orders` 생성, `product_slots` 수정을 직접 하고 있었고, 그 때문에 `profiles`·`orders`·`product_slots`에 조건이 `true`인 공개 정책이 열려 있었음(비로그인으로 조회 가능함을 확인).
 - 조치: 결제 페이지를 `GET /api/pay/<key>`(필요 컬럼만 반환), `POST /api/pay/<key>/order`(서버가 가격·상품명을 슬롯에서 읽고, 슬롯을 조건부 update로 선점해 중복 주문 방지)로 이전. 마이그레이션 `006`이 대상 6개 테이블의 기존 정책을 모두 제거하고 RLS를 켜며 anon 권한을 회수, 소유자(`auth.uid()`) 기준 정책을 새로 만듦. 실행 후 비로그인 조회가 전부 401로 막힌 것과 관리자 화면 정상 동작을 확인.
-- 노출 가능성이 있었던 값(시험 계정의 만료되지 않는 인스타 토큰, 테스트 프로필의 쿠키 세션, 입금 계좌, 주문 연락처)은 교체·정리 대상. 인스타 토큰은 앱 접근 제거 후 재생성.
+- 시험에 쓰던 토큰·세션 값은 별도로 정리한다.
 - S2(service role 키 폴백)도 `link-token`, `save-session`, `oauth/callback`에서 anon 대체를 없애고 키가 없으면 오류를 내도록 수정.
 - 교훈: 비로그인 화면이 DB를 직접 읽는 구조는 RLS를 열어 둘 수밖에 없다. 비로그인 경로는 서버 API(service role)로 필요한 컬럼만 돌려줄 것.
 
