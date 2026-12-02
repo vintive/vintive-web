@@ -4,6 +4,15 @@ Newest entry on top. See `CLAUDE.md` for when to add an entry here vs. a ticket.
 
 ---
 
+## 2026-12-02 - 폴러 전용 가벼운 Dockerfile로 분리 (이미지 2.3GB → 225MB)
+
+폴러는 Playwright가 필요 없는데 레거시 봇과 같은 Dockerfile로 빌드돼 큰 이미지를 쓰고 있었음. 폴러가 정식 경로가 되고 실사용자가 없는 시점이라 폴링이 몇 초 끊겨도 영향이 없어 지금 분리함.
+- 변경: `Dockerfile.poller`(builder에서 `tsc` 빌드, 런타임은 `node:20-bookworm-slim`에 운영 의존성만, 비루트 `node` 사용자). `docker-compose.yml`의 `poller`가 이 파일을 쓰고 레거시 `bot`은 기존 Dockerfile 유지(vintive-bot PR #7).
+- 결과: 이미지 225MB, 서버 빌드 14초, 컨테이너 메모리 약 23MB. 교체 후 로그에서 셀러 인식과 감시 모드 정상 확인.
+- 정정: 처음에 디스크를 약 2GB 아낄 것이라 예상했지만 **실제로는 거의 줄지 않음.** 옛 폴러 이미지와 봇 이미지가 같은 Dockerfile이라 레이어를 공유해서, 옛 이미지를 지워도 봇 이미지가 레이어를 계속 보유함. 디스크를 회수하려면 레거시 봇 이미지(재빌드 가능)를 지워야 함. 이득은 빌드 시간, 메모리, 공격 면 축소.
+
+---
+
 ## 2026-12-02 - Playwright 봇을 compose `legacy` 프로파일로 분리
 
 폴러로 대체한 뒤 서버에서 봇을 정지해 두었는데, 인자 없는 `docker compose up -d`가 정지한 봇을 다시 만들어 켤 수 있고 `docker update --restart=no`로 바꾼 정책도 컨테이너가 재생성되면 compose의 `restart: always`로 되돌아가는 구조였음. t3.small에서 봇은 메모리 제한이 1.5GB라 실수로 켜지면 폴러와 중복 처리되거나 메모리 압박이 생길 수 있음.
