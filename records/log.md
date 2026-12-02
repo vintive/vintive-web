@@ -4,6 +4,13 @@ Newest entry on top. See `CLAUDE.md` for when to add an entry here vs. a ticket.
 
 ---
 
+## 2026-12-02 - Playwright 봇을 compose `legacy` 프로파일로 분리
+
+폴러로 대체한 뒤 서버에서 봇을 정지해 두었는데, 인자 없는 `docker compose up -d`가 정지한 봇을 다시 만들어 켤 수 있고 `docker update --restart=no`로 바꾼 정책도 컨테이너가 재생성되면 compose의 `restart: always`로 되돌아가는 구조였음. t3.small에서 봇은 메모리 제한이 1.5GB라 실수로 켜지면 폴러와 중복 처리되거나 메모리 압박이 생길 수 있음.
+- 결정: `bot` 서비스에 `profiles: ["legacy"]`를 붙여 기본 실행에서 제외(vintive-bot PR). 필요할 때만 `docker compose --profile legacy up -d bot`. 폴러는 같은 Playwright Dockerfile을 써서 이미지가 큼(약 2.3GB) → 폴러 전용 가벼운 Dockerfile 분리는 디스크 여유나 빌드 시간이 불편해질 때로 미룸(예상 30~45분).
+
+---
+
 ## 2026-12-02 - 폴링 간격을 방송 시간대와 수동 감시로 조절 (요일별 시간대로 결정)
 
 셀러가 늘어도 호출 수를 줄이려고 사이트에서 요일별 방송 시간대(한국 시간)를 설정하게 했고, 시간대 안에서는 라이브를 30초마다, 밖에서는 5분마다 확인한다. 시간대 밖에서 시작하는 방송은 "지금 방송 시작(4시간)" 버튼으로 바로 감시하고, 느린 감시 중에도 확인 때마다 댓글을 한 번 읽어 방송 중이면 빠른 감시로 전환한다.
