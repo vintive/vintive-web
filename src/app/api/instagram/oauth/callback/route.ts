@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { subscribeWebhooks } from "@/lib/instagram-graph";
+import { encryptToken } from "@/lib/token-crypto";
 import {
   exchangeCodeForToken,
   fetchAssignedInstagramAccounts,
@@ -78,7 +79,8 @@ export async function GET(request: NextRequest) {
     const supabase = createClient(supabaseUrl, serviceKey);
     const updatePayload: Record<string, unknown> = {
       instagram_user_id: igUserId,
-      instagram_access_token: token.access_token,
+      // 토큰은 암호화해서 저장한다(계정 ID를 AAD로 묶음)
+      instagram_access_token: encryptToken(token.access_token, igUserId),
       instagram_token_expires_at: expiresAt,
       instagram_link_method: "oauth",
     };
