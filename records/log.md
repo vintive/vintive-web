@@ -4,6 +4,13 @@ Newest entry on top. See `CLAUDE.md` for when to add an entry here vs. a ticket.
 
 ---
 
+## 2026-12-02 - Advanced Access 전에 UI를 먼저 정리하기로 결정
+
+App Review는 심사관이 직접 로그인해 써 보고 권한별 화면 녹화를 요구하는데, 관리자 화면에 쿠키·확장 연동과 봇 제어 같은 옛 UI가 남아 있고 개인정보처리방침·이용약관·데이터 삭제 안내 페이지가 없어 심사 전에 정리하기로 함. 범위는 심사 필수 항목(옛 방식 제거, 연동·해제 UX, 법적 페이지, 데이터 삭제 URL, 영문 캡션, 감시 상태 표시)으로 한정하고 디자인 개선은 따로 쌓음. Business Verification은 UI와 무관한 긴 선행 작업이라 병행 시작을 권장.
+- 티켓: `tickets/2026-12-02-review-ui-cleanup.md`
+
+---
+
 ## 2026-12-02 - 폴러 운영 전환 완료 (프로덕션 경로 E2E 성공)
 
 폴러가 프로덕션 주소의 ingest를 호출하도록 전환하고, 프로덕션 경로로 라이브 시험을 해서 전 과정이 동작함을 확인함.
