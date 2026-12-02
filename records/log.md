@@ -4,6 +4,14 @@ Newest entry on top. See `CLAUDE.md` for when to add an entry here vs. a ticket.
 
 ---
 
+## 2026-12-02 - 레거시 Playwright 봇 이미지 삭제, 공식 API에 집중하기로 결정
+
+쿠키 방식 셀러가 없고 폴러가 정식 경로가 되어 레거시 봇 컨테이너와 이미지(약 2.3GB)를 서버에서 삭제함. 코드(`src/bot.ts`, `Dockerfile`, 확장 연동)는 레포에 그대로 두고, 필요해지면 `docker compose --profile legacy up -d --build bot`으로 다시 만든다(몇 분 소요).
+- 결정: 당분간 Playwright 자동 폴백은 운영하지 않고 공식 API 경로의 완성도에 집중. 다시 검토할 상황은 Advanced Access 전에 테스터 등록이 어려운 셀러, 프로페셔널이 아닌 개인 계정, 방송 종료 후 DM이 필요할 때.
+- 교훈: 이미지를 지워도 디스크가 바로 늘지 않았음. 빌드 캐시가 베이스 이미지 레이어를 붙잡고 있어서 `docker builder prune -a -f`까지 해야 약 2.4GB가 회수됨(여유 6.8GB → 9.2GB).
+
+---
+
 ## 2026-12-02 - 폴러 전용 가벼운 Dockerfile로 분리 (이미지 2.3GB → 225MB)
 
 폴러는 Playwright가 필요 없는데 레거시 봇과 같은 Dockerfile로 빌드돼 큰 이미지를 쓰고 있었음. 폴러가 정식 경로가 되고 실사용자가 없는 시점이라 폴링이 몇 초 끊겨도 영향이 없어 지금 분리함.
