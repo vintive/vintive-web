@@ -1,6 +1,7 @@
 import { createAdminClient } from "@/lib/supabase-admin";
 import { sendPrivateReply } from "@/lib/instagram-graph";
 import { findOrderedSlot } from "@/lib/order-parser";
+import { decryptToken } from "@/lib/token-crypto";
 
 export type LiveComment = {
   igUserId: string; // 셀러 IG user id (webhook entry.id)
@@ -51,7 +52,7 @@ async function loadSellerContext(
   return {
     supabase,
     igUserId,
-    token: profile.instagram_access_token,
+    token: decryptToken(profile.instagram_access_token, igUserId),
     slots: (slots ?? []) as Slot[],
     baseUrl,
   };

@@ -1240,9 +1240,18 @@ export default function AdminPage() {
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
-                // watch_state는 폴러가 기록하는 값이라 저장 대상에서 뺀다
-                // eslint-disable-next-line @typescript-eslint/no-unused-vars
-                const { watch_state, ...editable } = profile;
+                // 폴러가 기록하는 값(watch_state)과 인스타 연동 정보(토큰 등)는 이 폼에서 쓰지 않는다.
+                // 연동 정보는 OAuth 콜백(서버)과 연동 해제 버튼만 바꾼다.
+                /* eslint-disable @typescript-eslint/no-unused-vars */
+                const {
+                  watch_state,
+                  instagram_access_token,
+                  instagram_user_id,
+                  instagram_token_expires_at,
+                  instagram_link_method,
+                  ...editable
+                } = profile;
+                /* eslint-enable @typescript-eslint/no-unused-vars */
                 await supabase
                   .from("profiles")
                   .update(editable)
