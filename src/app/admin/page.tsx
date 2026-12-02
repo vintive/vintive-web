@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import LiveWatchSection from "./LiveWatchSection";
 import { supabase } from "@/lib/supabase";
 import { useRouter } from "next/navigation";
 import {
@@ -1479,6 +1480,12 @@ export default function AdminPage() {
                   </div>
                 )}
               </div>
+
+              <LiveWatchSection
+                profile={profile}
+                setProfile={setProfile}
+                userId={user.id}
+              />
 
               <div className="grid grid-cols-2 gap-4">
                 <input
