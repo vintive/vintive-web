@@ -80,7 +80,25 @@ export default function PrivacyPage() {
       </section>
 
       <section className="space-y-2">
-        <h2 className="text-lg font-black text-slate-900">6. 이용자의 권리</h2>
+        <h2 className="text-lg font-black text-slate-900">6. 안전성 확보 조치</h2>
+        <ul className="list-disc pl-5 space-y-1">
+          <li>
+            인스타그램 액세스 토큰은 <strong>암호화하여 저장</strong>합니다(AES-256-GCM).
+          </li>
+          <li>
+            데이터베이스는 계정별 접근 제어(행 수준 보안)를 적용해, 로그인한 셀러는 본인의
+            데이터만 조회·수정할 수 있습니다.
+          </li>
+          <li>
+            결제 페이지는 필요한 정보(상품, 입금 계좌)만 서버를 통해 조회하며, 구매자가 입력한
+            배송 정보는 서버를 통해서만 저장됩니다.
+          </li>
+          <li>모든 통신은 암호화된 연결(HTTPS)로 이루어집니다.</li>
+        </ul>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-lg font-black text-slate-900">7. 이용자의 권리</h2>
         <p>
           본인 정보의 열람·정정·삭제를 요청할 수 있습니다. 삭제 방법은{" "}
           <a className="text-blue-600 underline" href="/data-deletion">
@@ -91,7 +109,7 @@ export default function PrivacyPage() {
       </section>
 
       <section className="space-y-2">
-        <h2 className="text-lg font-black text-slate-900">7. 방침의 변경</h2>
+        <h2 className="text-lg font-black text-slate-900">8. 방침의 변경</h2>
         <p>내용이 바뀌면 이 페이지에 시행일과 함께 공지합니다.</p>
       </section>
     </LegalLayout>
