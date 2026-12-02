@@ -4,6 +4,15 @@ Newest entry on top. See `CLAUDE.md` for when to add an entry here vs. a ticket.
 
 ---
 
+## 2026-12-02 - 폴러 운영 전환 완료 (프로덕션 경로 E2E 성공)
+
+폴러가 프로덕션 주소의 ingest를 호출하도록 전환하고, 프로덕션 경로로 라이브 시험을 해서 전 과정이 동작함을 확인함.
+- 전환 내용: Vercel Production에 `INGEST_SECRET`(서버 `.env` 값과 동일, 클립보드로만 복사해 채팅에 노출하지 않음)을 추가하고 Redeploy. 서버 `.env`의 `INGEST_BASE_URL`(프리뷰 주소)을 지워 폴러가 `ADMINWEB_BASE_URL`(프로덕션)을 쓰게 함. `APP_BASE_URL`은 요청 주소를 쓰는 ingest에서는 Production에 필요 없음.
+- 인증 확인: 서버에서 올바른 시크릿으로 빈 본문을 보내면 400, 틀린 시크릿이면 401(주문 처리 없이 시크릿 일치만 확인).
+- 시험: 시간대 밖이라 "지금 방송 시작"으로 빠른 감시를 켠 뒤 라이브 → `4번` 댓글 → 낙찰(`dm_sent=true`)·결제 링크 DM 도착 확인. 시험 데이터는 삭제.
+
+---
+
 ## 2026-12-02 - 레거시 Playwright 봇 이미지 삭제, 공식 API에 집중하기로 결정
 
 쿠키 방식 셀러가 없고 폴러가 정식 경로가 되어 레거시 봇 컨테이너와 이미지(약 2.3GB)를 서버에서 삭제함. 코드(`src/bot.ts`, `Dockerfile`, 확장 연동)는 레포에 그대로 두고, 필요해지면 `docker compose --profile legacy up -d --build bot`으로 다시 만든다(몇 분 소요).
