@@ -15,7 +15,7 @@
 - [ ] 레이트 리밋 대응: 폴링 간격, `x-app-usage` / `x-business-use-case-usage` 헤더 확인, 라이브 종료 시 조회 중단
 - [x] Playwright 봇과 중복 처리 방지(같은 계정이 `getMonitorableProfiles`에 있을 때)
 - [x] 시험 계정 E2E: 라이브 → "4번" 댓글 → 폴러 → 낙찰 → DM → `/pay` 링크
-- [ ] 운영 전환: Vercel **Production**에 `INGEST_SECRET`·`APP_BASE_URL`(웹훅 쓰면 `META_APP_SECRET`·`INSTAGRAM_WEBHOOK_VERIFY_TOKEN`)을 추가하고, 서버 `.env`의 `INGEST_BASE_URL`을 프로덕션으로 바꾸거나 제거, 서버를 `main`으로 복귀(vintive-bot PR #5 병합 후)
+- [x] 운영 전환: Vercel **Production**에 `INGEST_SECRET`·`APP_BASE_URL`(웹훅 쓰면 `META_APP_SECRET`·`INSTAGRAM_WEBHOOK_VERIFY_TOKEN`)을 추가하고, 서버 `.env`의 `INGEST_BASE_URL`을 프로덕션으로 바꾸거나 제거, 서버를 `main`으로 복귀(vintive-bot PR #5 병합 후)
 - [ ] 웹훅 코드는 유지(Advanced Access 획득 시 `handleLiveComment`를 그대로 사용)
 
 ## Implementation Notes
@@ -29,3 +29,4 @@
 - 2026-12-02 E2E 성공: 시험 계정 라이브 → 폴러가 새 라이브 감지 → 구매자 `4번` 댓글 조회·ingest → `award_winner`로 낙찰 기록(`comment_id` 저장) → private reply로 결제 링크 DM 도착(상품명·가격·`/pay/<payment_key>` 링크 확인). 시험 낙찰·후보 행은 삭제함.
 - EC2 구성 변경: 폴러는 별도 컨테이너 `vintive-poller`(256MB 제한, 실사용 약 33MB). 기존 Playwright 봇 컨테이너는 정지하고 재시작 정책을 `no`로 변경(쿠키 방식 실사용 셀러 없음). 서버 `~/vintive_Saas`는 현재 `feat/live-comment-poller` 브랜치를 체크아웃한 상태(PR #5 병합 후 `main`으로 되돌릴 것). 서버 `.env`에 `INGEST_SECRET`, `INGEST_BASE_URL`(시험 중 프리뷰 주소) 추가. 운영 전에는 `INGEST_BASE_URL`을 프로덕션 주소로 바꾸거나 제거.
 - 남은 항목: 레이트 리밋 대응은 코드만 있고 실사용 부하에서 검증 전(체크 안 함). 시간대 설정(셀러별 폴링 시간대, "지금 방송 시작" 버튼)은 나중에. 1단계 OAuth를 Unified Login으로 재작성해야 셀러가 사이트에서 스스로 연동 가능(개발 모드에서는 Instagram 테스터만).
+- 2026-12-02 운영 전환 완료: Production에 `INGEST_SECRET`만 추가(`APP_BASE_URL`은 요청 주소를 쓰므로 불필요), 서버 `.env`의 `INGEST_BASE_URL` 삭제로 폴러가 프로덕션 주소를 호출, 서버는 `main`. 프로덕션 경로 E2E 성공(시간대 밖에서 "지금 방송 시작" → 빠른 감시 → 라이브 감지 → `4번` 댓글 → 낙찰·DM, 결제 링크는 프로덕션 주소). 시험 낙찰·후보 행은 삭제.
