@@ -22,10 +22,8 @@ import {
   Trash2,
   Upload,
   FileSpreadsheet,
-  Power, // 봇 전원 아이콘 추가
   Link2,
   CheckCircle,
-  Copy,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 
@@ -60,15 +58,9 @@ export default function AdminPage() {
   // 엑셀 업로드용 Ref
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // 🔥 [NEW] 봇 토글 로딩 상태
-  const [isTogglingBot, setIsTogglingBot] = useState(false);
-
   // 인스타그램 연동
-  const [linkTokenLoading, setLinkTokenLoading] = useState(false);
-  const [linkCommand, setLinkCommand] = useState<string | null>(null);
-  const [linkToken, setLinkToken] = useState<string | null>(null);
-  const [linkApiUrl, setLinkApiUrl] = useState<string | null>(null);
   const [oauthLoading, setOauthLoading] = useState(false);
+  const [disconnecting, setDisconnecting] = useState(false);
 
   // 상품 등록 폼
   const [form, setForm] = useState({
@@ -108,26 +100,6 @@ export default function AdminPage() {
     window.history.replaceState({}, "", "/admin");
   }, []);
 
-  // 연동 진행 중일 때 profile 폴링 (확장 프로그램 성공 시 자동 갱신)
-  useEffect(() => {
-    if (!linkToken || !user?.id) return;
-    const refetchProfile = async () => {
-      const { data } = await supabase
-        .from("profiles")
-        .select("*")
-        .eq("id", user.id)
-        .single();
-      if (data?.instagram_session?.cookies?.length) {
-        setProfile(data);
-        setLinkToken(null);
-        setLinkCommand(null);
-        setLinkApiUrl(null);
-      }
-    };
-    const id = setInterval(refetchProfile, 4000);
-    return () => clearInterval(id);
-  }, [linkToken, user?.id]);
-
   const checkUser = async () => {
     const {
       data: { user },
@@ -165,37 +137,6 @@ export default function AdminPage() {
     setLoading(false);
   };
 
-  // 🔥 [NEW] 봇 켜기/끄기 함수 (안전하게 분리함)
-  // 인스타그램 연동 토큰 발급
-  const handleRequestInstagramLink = async () => {
-    if (!user || linkTokenLoading) return;
-    setLinkTokenLoading(true);
-    setLinkCommand(null);
-    setLinkToken(null);
-    setLinkApiUrl(null);
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session?.access_token) {
-        alert("로그인 세션이 없습니다. 다시 로그인해주세요.");
-        return;
-      }
-      const res = await fetch("/api/instagram/link-token", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ access_token: session.access_token }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "토큰 발급 실패");
-      setLinkCommand(data.command);
-      setLinkToken(data.token);
-      setLinkApiUrl(data.apiUrl);
-    } catch (e: any) {
-      alert(e.message || "연동 준비 실패");
-    } finally {
-      setLinkTokenLoading(false);
-    }
-  };
-
   const handleInstagramOAuthLink = async () => {
     if (!user || oauthLoading) return;
     setOauthLoading(true);
@@ -221,38 +162,32 @@ export default function AdminPage() {
     }
   };
 
-  const copyLinkCommand = async () => {
-    if (!linkCommand) return;
+  const handleInstagramDisconnect = async () => {
+    if (!user || disconnecting) return;
+    if (
+      !confirm(
+        "인스타그램 연동을 해제할까요?\n해제하면 라이브 댓글 자동 처리가 중단됩니다.",
+      )
+    )
+      return;
+    setDisconnecting(true);
     try {
-      await navigator.clipboard.writeText(linkCommand);
-      alert("명령어가 복사되었습니다!");
-    } catch {
-      alert("복사 실패");
-    }
-  };
-
-  const handleToggleBot = async () => {
-    if (!profile || isTogglingBot) return;
-
-    // 현재 상태의 반대로 설정 (RUNNING <-> STOPPED)
-    const nextStatus = profile.bot_status === "RUNNING" ? "STOPPED" : "RUNNING";
-    setIsTogglingBot(true);
-
-    try {
+      const cleared = {
+        instagram_access_token: null,
+        instagram_user_id: null,
+        instagram_token_expires_at: null,
+        instagram_link_method: null,
+      };
       const { error } = await supabase
         .from("profiles")
-        .update({ bot_status: nextStatus })
+        .update(cleared)
         .eq("id", user.id);
-
       if (error) throw error;
-
-      // 화면 즉시 업데이트
-      setProfile({ ...profile, bot_status: nextStatus });
+      setProfile({ ...profile, ...cleared });
     } catch (e: any) {
-      console.error(e);
-      alert("봇 상태 변경 실패: " + e.message);
+      alert(`연동 해제 실패: ${e.message}`);
     } finally {
-      setIsTogglingBot(false);
+      setDisconnecting(false);
     }
   };
 
@@ -701,42 +636,8 @@ export default function AdminPage() {
           ))}
         </nav>
 
-        {/* 🔥 [수정됨] 봇 상태 및 컨트롤 영역 */}
+        {/* 계정 영역 */}
         <div className="mt-auto p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
-          <div className="flex justify-between items-center px-2">
-            <span className="text-[10px] font-bold text-slate-400 uppercase">
-              Bot Status
-            </span>
-            <span
-              className={`w-2 h-2 rounded-full transition-colors ${
-                profile.bot_status === "RUNNING"
-                  ? "bg-green-500 animate-pulse"
-                  : "bg-slate-300"
-              }`}
-            ></span>
-          </div>
-
-          <button
-            onClick={handleToggleBot}
-            disabled={isTogglingBot}
-            className={`w-full flex items-center justify-center gap-2 py-3 rounded-xl text-xs font-black shadow-sm transition-all active:scale-95 ${
-              profile.bot_status === "RUNNING"
-                ? "bg-white text-red-500 border border-red-100 hover:bg-red-50"
-                : "bg-slate-900 text-white hover:bg-black"
-            }`}
-          >
-            {isTogglingBot ? (
-              <Loader2 size={14} className="animate-spin" />
-            ) : (
-              <Power size={14} />
-            )}
-            {isTogglingBot
-              ? "처리중..."
-              : profile.bot_status === "RUNNING"
-                ? "봇 끄기"
-                : "봇 켜기"}
-          </button>
-
           <button
             onClick={() => {
               if (confirm("로그아웃 하시겠습니까?")) {
@@ -748,6 +649,17 @@ export default function AdminPage() {
           >
             <LogOut size={14} /> 로그아웃
           </button>
+          <div className="flex flex-wrap justify-center gap-x-3 gap-y-1 pt-2 border-t border-slate-200 text-[10px] text-slate-400">
+            <a href="/privacy" className="hover:text-blue-600">
+              개인정보처리방침
+            </a>
+            <a href="/terms" className="hover:text-blue-600">
+              이용약관
+            </a>
+            <a href="/data-deletion" className="hover:text-blue-600">
+              데이터 삭제
+            </a>
+          </div>
         </div>
       </aside>
 
@@ -1328,9 +1240,12 @@ export default function AdminPage() {
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
+                // watch_state는 폴러가 기록하는 값이라 저장 대상에서 뺀다
+                // eslint-disable-next-line @typescript-eslint/no-unused-vars
+                const { watch_state, ...editable } = profile;
                 await supabase
                   .from("profiles")
-                  .update(profile)
+                  .update(editable)
                   .eq("id", user.id);
                 alert("저장 완료!");
               }}
@@ -1369,27 +1284,28 @@ export default function AdminPage() {
               <div className="p-5 rounded-2xl border-2 border-slate-200 bg-slate-50/50 space-y-4">
                 <div className="flex items-center gap-2">
                   <Link2 className="text-pink-500" size={20} />
-                  <h3 className="font-black text-slate-900">인스타그램 연동</h3>
-                </div>
-
-                <div className="p-4 rounded-xl bg-amber-50 border-2 border-amber-200">
-                  <p className="text-sm font-bold text-amber-800">
-                    ⚠️ 인스타그램에 먼저 로그인해 주세요!
-                  </p>
-                  <p className="text-xs text-amber-700 mt-1">
-                    instagram.com에서 로그인한 뒤, 아래 버튼을 눌러 연동하세요.
-                  </p>
-                  <p className="text-xs text-amber-600 mt-2">
-                    다른 계정으로 연동 시: 해당 계정으로 로그인한 뒤,{" "}
-                    <strong>인스타그램 탭을 열어두고</strong> 연동하세요. (또는 연동 후 인스타그램 ID 수동 입력)
-                  </p>
+                  <h3 className="font-black text-slate-900">
+                    인스타그램 연동{" "}
+                    <span className="text-xs font-medium text-slate-400">
+                      Instagram connection
+                    </span>
+                  </h3>
                 </div>
 
                 <p className="text-sm text-slate-600">
-                  봇이 본인 인스타그램 계정으로 채팅을 수집하고 DM을 보냅니다.
+                  라이브 방송 중 구매자의 댓글(예: &quot;4번&quot;)을 읽어 주문을
+                  확인하고, 구매자에게 결제 링크를 DM(비공개 답장)으로 보냅니다.
                 </p>
-                {profile.instagram_access_token ||
-                profile.instagram_session?.cookies?.length > 0 ? (
+                <ul className="text-xs text-slate-500 space-y-1 list-disc pl-5">
+                  <li>
+                    읽는 정보: 연동한 계정의 라이브 방송 댓글(작성자 아이디, 댓글
+                    내용)
+                  </li>
+                  <li>보내는 메시지: 낙찰된 구매자에게 결제 링크 DM</li>
+                  <li>연동은 언제든 아래 「연동 해제」로 끊을 수 있습니다.</li>
+                </ul>
+
+                {profile.instagram_access_token ? (
                   <div className="flex flex-col gap-1 text-green-600 font-bold">
                     <div className="flex items-center gap-2">
                       <CheckCircle size={18} />
@@ -1401,10 +1317,7 @@ export default function AdminPage() {
                       )}
                     </div>
                     <span className="text-xs font-medium text-slate-500">
-                      {profile.instagram_link_method === "oauth" ||
-                      profile.instagram_access_token
-                        ? "방식: 공식 API (OAuth)"
-                        : "방식: 쿠키(확장 프로그램)"}
+                      방식: 공식 API (Instagram)
                     </span>
                   </div>
                 ) : (
@@ -1412,6 +1325,7 @@ export default function AdminPage() {
                     미연동
                   </div>
                 )}
+
                 <div className="flex flex-col sm:flex-row gap-2">
                   <button
                     type="button"
@@ -1424,61 +1338,29 @@ export default function AdminPage() {
                     ) : (
                       <Link2 size={18} />
                     )}
-                    {oauthLoading ? "이동 중..." : "공식 API로 연동"}
+                    {oauthLoading
+                      ? "이동 중..."
+                      : profile.instagram_access_token
+                        ? "다시 연동"
+                        : "인스타그램 연동하기"}
                   </button>
-                  <button
-                    type="button"
-                    onClick={handleRequestInstagramLink}
-                    disabled={linkTokenLoading}
-                    className="flex items-center justify-center gap-2 px-5 py-3 bg-white border-2 border-slate-200 rounded-xl text-slate-700 font-bold hover:bg-slate-50 transition-all disabled:opacity-50"
-                  >
-                    {linkTokenLoading ? (
-                      <Loader2 size={18} className="animate-spin" />
-                    ) : (
-                      <Link2 size={18} />
-                    )}
-                    {linkTokenLoading ? "준비 중..." : "확장으로 연동 (폴백)"}
-                  </button>
+                  {profile.instagram_access_token && (
+                    <button
+                      type="button"
+                      onClick={handleInstagramDisconnect}
+                      disabled={disconnecting}
+                      className="flex items-center justify-center gap-2 px-5 py-3 bg-white border-2 border-slate-200 rounded-xl text-slate-700 font-bold hover:bg-slate-50 transition-all disabled:opacity-50"
+                    >
+                      {disconnecting ? "해제 중..." : "연동 해제"}
+                    </button>
+                  )}
                 </div>
                 <p className="text-[11px] text-slate-400">
-                  권장: Professional(비즈니스/크리에이터) 계정으로 「공식 API로
-                  연동」. Meta 앱 설정 전에는 확장 폴백을 사용하세요.
+                  Instagram 프로페셔널(비즈니스/크리에이터) 계정이 필요합니다.
+                  「연동 해제」는 이 서비스에 저장된 연동 정보를 삭제하며,
+                  Instagram 쪽 앱 권한은 인스타그램 설정의 「앱 및 웹사이트」에서도
+                  직접 철회할 수 있습니다.
                 </p>
-                {linkToken && linkApiUrl && (
-                  <div
-                    id="vintive-ig-token"
-                    data-token={linkToken}
-                    data-api-url={linkApiUrl}
-                    aria-hidden="true"
-                    className="hidden"
-                  />
-                )}
-                {linkCommand && (
-                  <div className="space-y-2 animate-in fade-in slide-in-from-bottom-2">
-                    <p className="text-sm font-bold text-green-600">
-                      👆 위 툴바의 <strong>Vintive 아이콘</strong>을 클릭하세요!
-                    </p>
-                    <details className="text-xs text-slate-500">
-                      <summary className="cursor-pointer hover:text-slate-700">
-                        터미널 사용 (고급)
-                      </summary>
-                      <div className="mt-2 space-y-1">
-                        <div className="flex gap-2">
-                          <code className="flex-1 p-3 bg-slate-900 text-green-400 rounded-lg text-[10px] overflow-x-auto font-mono">
-                            {linkCommand}
-                          </code>
-                          <button
-                            type="button"
-                            onClick={copyLinkCommand}
-                            className="p-2 bg-slate-200 hover:bg-slate-300 rounded-lg shrink-0"
-                          >
-                            <Copy size={14} />
-                          </button>
-                        </div>
-                      </div>
-                    </details>
-                  </div>
-                )}
               </div>
 
               <LiveWatchSection

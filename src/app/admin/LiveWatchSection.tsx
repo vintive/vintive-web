@@ -4,9 +4,18 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 
 type Win = { days: number[]; start: string; end: string };
+type WatchState = {
+  mode: "fast" | "slow" | null;
+  liveSeenAt: string | null;
+  lastCommentAt: string | null;
+  lastCheckAt: string | null;
+  heartbeatAt: string | null;
+  error: string | null;
+};
 type ProfileLike = {
   live_schedule?: Win[] | null;
   watch_until?: string | null;
+  watch_state?: WatchState | null;
   [key: string]: unknown;
 };
 
@@ -34,11 +43,43 @@ export default function LiveWatchSection({
     return () => clearInterval(t);
   }, []);
 
+  // 폴러가 기록하는 감시 상태를 주기적으로 읽는다. (프로필 전체를 덮어쓰지 않도록 별도 상태로 보관)
+  const [state, setState] = useState<WatchState | null>(profile?.watch_state ?? null);
+  useEffect(() => {
+    const load = async () => {
+      const { data } = await supabase
+        .from("profiles")
+        .select("watch_state")
+        .eq("id", userId)
+        .maybeSingle();
+      if (data) setState((data.watch_state as WatchState | null) ?? null);
+    };
+    load();
+    const t = setInterval(load, 15_000);
+    return () => clearInterval(t);
+  }, [userId]);
+
   if (!profile || !("live_schedule" in profile)) return null;
 
   const windows: Win[] = Array.isArray(profile.live_schedule) ? profile.live_schedule : [];
   const watchUntil = profile.watch_until ? new Date(profile.watch_until) : null;
   const watching = !!watchUntil && watchUntil.getTime() > now;
+
+  const alive =
+    !!state?.heartbeatAt && now - new Date(state.heartbeatAt).getTime() < 3 * 60_000;
+  const clock = (iso: string | null | undefined) =>
+    iso
+      ? new Date(iso).toLocaleString("ko-KR", {
+          month: "numeric",
+          day: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+        })
+      : "없음";
+  const ago = (iso: string) => {
+    const min = Math.max(0, Math.round((now - new Date(iso).getTime()) / 60_000));
+    return min < 1 ? "방금 전" : `${min}분 전`;
+  };
 
   const setWindows = (next: Win[]) => setProfile({ ...profile, live_schedule: next });
   const patch = (i: number, w: Partial<Win>) =>
@@ -70,6 +111,37 @@ export default function LiveWatchSection({
           시간에는 5분마다 확인합니다. 시간대 밖에 방송을 시작해도 5분 안에는
           감지되지만, 바로 시작하려면 아래 「지금 방송 시작」을 누르세요.
         </p>
+      </div>
+
+      <div className="p-4 bg-white border border-slate-200 rounded-xl text-sm space-y-1">
+        <div className="flex items-center gap-2 font-bold">
+          <span
+            className={`w-2 h-2 rounded-full ${alive ? "bg-green-500" : "bg-slate-300"}`}
+          />
+          {alive ? "감시 중" : state ? "감시 서버 응답 없음" : "감시 상태 정보 없음"}
+          {state?.heartbeatAt && (
+            <span className="text-xs font-medium text-slate-400">
+              (마지막 확인 {ago(state.heartbeatAt)})
+            </span>
+          )}
+        </div>
+        {state && (
+          <ul className="text-xs text-slate-500 space-y-0.5 pl-4 list-disc">
+            <li>
+              감시 모드:{" "}
+              {state.mode === "fast"
+                ? "빠름(30초마다 라이브 확인)"
+                : state.mode === "slow"
+                  ? "느림(5분마다 라이브 확인)"
+                  : "확인 중"}
+            </li>
+            <li>마지막 라이브 감지: {clock(state.liveSeenAt)}</li>
+            <li>마지막 댓글 확인: {clock(state.lastCommentAt)}</li>
+            {state.error && (
+              <li className="text-red-500">최근 오류: {state.error}</li>
+            )}
+          </ul>
+        )}
       </div>
 
       {windows.map((w, i) => (

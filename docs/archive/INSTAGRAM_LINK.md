@@ -1,3 +1,5 @@
+> **보관 문서:** 쿠키·크롬 확장 방식의 인스타 연동 설명입니다. 이 방식은 공식 API(OAuth)와 폴러로 대체되어 코드에서 제거되었고, 제거 직전 코드는 태그 [`archive/cookie-link-extension`](https://github.com/vintive/vintive-web/tree/archive/cookie-link-extension)에서 볼 수 있습니다.
+
 # 인스타그램 연동 설정
 
 ## 환경 변수 (adminweb)

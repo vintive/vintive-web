@@ -205,6 +205,18 @@ export default function LoginPage() {
             {isSignUp ? "로그인하기" : "회원가입"}
           </button>
         </div>
+
+        <div className="mt-6 flex justify-center gap-4 text-xs text-slate-400">
+          <a href="/privacy" className="hover:text-blue-600">
+            개인정보처리방침
+          </a>
+          <a href="/terms" className="hover:text-blue-600">
+            이용약관
+          </a>
+          <a href="/data-deletion" className="hover:text-blue-600">
+            데이터 삭제 안내
+          </a>
+        </div>
       </div>
     </div>
   );
