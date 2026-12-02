@@ -1,6 +1,13 @@
 # Decision & Issue Log
 
-Newest entry on top. See `CLAUDE.md` for when to add an entry here vs. a ticket.
+Newest entry on top. See `CLAUDE.md` for when to add an entry here vs. a ticket. 증상→원인→해결 형태의 문제 해결 모음은 `docs/TROUBLESHOOTING.md`.
+
+---
+
+## 2026-12-02 - Unified Login OAuth 연동 성공, 시험 토큰 교체 완료
+
+프리뷰에서 "공식 API로 연동"으로 새 토큰이 발급·저장됨(토큰 길이 257→348, 만료 없음, 계정 ID 동일). DB에 직접 넣었던 노출 가능성 있는 토큰이 새 토큰으로 교체됨. 옛 토큰이 무효인지는 값이 덮어써져 확인하지 못했으므로 보관한 옛 토큰이 있으면 확인, 없으면 필요 시 비즈니스 포트폴리오에서 앱 접근 제거.
+- 시험 중 만난 문제와 해결은 `docs/TROUBLESHOOTING.md`에 영역별로 정리했고, 앞으로 새 문제도 거기에 추가한다.
 
 ---
 
