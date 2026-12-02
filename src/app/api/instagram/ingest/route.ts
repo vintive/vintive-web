@@ -1,16 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { timingSafeEqual } from "crypto";
 import { handleLiveComment } from "@/lib/auction";
-
-function isAuthorized(header: string | null) {
-  const secret = process.env.INGEST_SECRET;
-  if (!secret || !header?.startsWith("Bearer ")) return false;
-  const received = Buffer.from(header.slice("Bearer ".length));
-  const expected = Buffer.from(secret);
-  return (
-    received.length === expected.length && timingSafeEqual(received, expected)
-  );
-}
+import { isIngestAuthorized } from "@/lib/ingest-auth";
 
 /**
  * POST /api/instagram/ingest
@@ -19,7 +9,7 @@ function isAuthorized(header: string | null) {
  * body: { igUserId, commentId, username, text }
  */
 export async function POST(request: NextRequest) {
-  if (!isAuthorized(request.headers.get("authorization"))) {
+  if (!isIngestAuthorized(request.headers.get("authorization"))) {
     return new NextResponse("Unauthorized", { status: 401 });
   }
 
