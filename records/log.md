@@ -9,6 +9,7 @@ Newest entry on top. See `CLAUDE.md` for when to add an entry here vs. a ticket.
 토큰을 암호화했지만 관리자 화면이 `profiles`를 `select *`로 읽어 암호화된 토큰까지 브라우저로 받고, 폼 저장도 프로필 전체를 다시 쓰고 있어 방어를 한 겹 더 두기로 함.
 - 방식: 테이블 권한을 회수하고 읽기 가능한 컬럼(토큰·세션·`ig_link_jti` 제외)과 수정 가능한 컬럼(가게 설정, 방송 시간대, 수동 감시)만 `authenticated`에 부여. 화면은 필요한 컬럼만 읽고 연동 여부는 파생 컬럼 `instagram_connected`로 판단. 연동 해제는 브라우저가 토큰 컬럼을 쓸 수 없어 서버 API로 이전.
 - 순서: `009`(파생 컬럼 추가) → 웹 배포 → `010`(권한 제한). 서버 코드(service role)는 영향 없음. `profiles`에 컬럼을 추가하면 GRANT 목록도 갱신해야 함.
+- 결과: 마이그레이션 `009`·`010` 적용 후 `has_column_privilege`로 토큰·세션 컬럼은 읽기·수정 불가, 가게 설정 컬럼은 가능함을 확인. 프로덕션 화면과 서비스 키 경로(폴러, 배치 ingest, 결제 API) 정상, 비로그인 조회는 401.
 - 티켓: `tickets/2026-12-02-profile-column-privileges.md`
 
 ---
