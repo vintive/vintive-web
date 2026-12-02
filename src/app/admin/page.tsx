@@ -1229,9 +1229,12 @@ export default function AdminPage() {
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
+                // watch_state는 폴러가 기록하는 값이라 저장 대상에서 뺀다
+                // eslint-disable-next-line @typescript-eslint/no-unused-vars
+                const { watch_state, ...editable } = profile;
                 await supabase
                   .from("profiles")
-                  .update(profile)
+                  .update(editable)
                   .eq("id", user.id);
                 alert("저장 완료!");
               }}

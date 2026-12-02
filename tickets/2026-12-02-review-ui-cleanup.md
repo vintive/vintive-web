@@ -11,10 +11,10 @@ Meta App Review는 심사관이 사이트에 직접 로그인해 써 보고 권�
 - [x] 연동 UX 정돈: 연동 안 됨 / 연동됨(@계정) / 다시 연동 / 연동 해제, 읽는 정보와 보내는 메시지 설명
 - [ ] 쓰지 않는 확장 프로그램(`extensions/vintive-ig-link`)과 API(`link-token`, `save-session`) 정리 여부 결정·실행
 - [x] 개인정보처리방침(`/privacy`), 이용약관(`/terms`), 데이터 삭제 안내(`/data-deletion`) 페이지 추가 + 로그인 화면 링크. 운영 주체는 "이현우 (개인 개발자)"
-- [ ] 연락처 이메일 설정: Vercel에 `NEXT_PUBLIC_CONTACT_EMAIL` 추가 후 Redeploy (미설정이면 "문의 이메일은 준비 중입니다"로 표시), 법적 문구는 사용자가 검토 후 심사 제출
+- [x] 연락처 이메일: 공개 문의 주소(`vintive.official@gmail.com`)를 기본값으로 넣음(`NEXT_PUBLIC_CONTACT_EMAIL`로 덮어쓸 수 있음). 법적 문구는 사용자가 검토한 뒤 심사 제출
 - [ ] Meta 앱 설정용 데이터 삭제 요청 URL, 인증 해제(Deauthorize) 콜백 엔드포인트
 - [ ] 핵심 화면 영문 캡션(화면 녹화용)
-- [ ] 방송 감시 상태 표시(감시 모드, 마지막 라이브 감지 시각)
+- [x] 방송 감시 상태 표시(감시 모드, 마지막 라이브·댓글 감지 시각, 하트비트, 최근 오류): 마이그레이션 `008`(`profiles.watch_state`), 폴러가 기록(vintive-bot PR), 관리자 화면이 15초마다 읽어 표시. 008 실행과 폴러 갱신 전에는 "감시 상태 정보 없음"으로 표시
 - [ ] 사용자가 보내는 스크린샷 기반으로 낡거나 어색한 화면 목록 작성 후 우선순위 정리
 
 ## Implementation Notes

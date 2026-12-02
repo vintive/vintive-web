@@ -4,19 +4,19 @@ export const SERVICE_NAME = "빈티브(Vintive)";
 export const OPERATOR = "이현우 (개인 개발자)";
 export const EFFECTIVE_DATE = "2026-12-02";
 
-/** 문의 이메일은 환경변수로 받는다. 설정 전에는 안내 문구를 보여준다. */
+const DEFAULT_CONTACT_EMAIL = "vintive.official@gmail.com";
+
+/** 공개 문의 이메일. 바꾸려면 NEXT_PUBLIC_CONTACT_EMAIL 환경변수로 덮어쓴다. */
 export function contactEmail() {
-  return process.env.NEXT_PUBLIC_CONTACT_EMAIL || null;
+  return process.env.NEXT_PUBLIC_CONTACT_EMAIL || DEFAULT_CONTACT_EMAIL;
 }
 
 export function ContactLine() {
   const email = contactEmail();
-  return email ? (
+  return (
     <a className="text-blue-600 underline" href={`mailto:${email}`}>
       {email}
     </a>
-  ) : (
-    <span className="text-slate-500">문의 이메일은 준비 중입니다.</span>
   );
 }
 
