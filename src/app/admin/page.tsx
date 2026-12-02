@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import LiveWatchSection from "./LiveWatchSection";
+import { PROFILE_FORM_COLUMNS, PROFILE_READ_COLUMNS } from "@/lib/profile-columns";
 import { supabase } from "@/lib/supabase";
 import { useRouter } from "next/navigation";
 import {
@@ -112,7 +113,7 @@ export default function AdminPage() {
     setUser(user);
     const { data: prof } = await supabase
       .from("profiles")
-      .select("*")
+      .select(PROFILE_READ_COLUMNS)
       .eq("id", user.id)
       .single();
     if (prof) setProfile(prof);
@@ -172,18 +173,27 @@ export default function AdminPage() {
       return;
     setDisconnecting(true);
     try {
-      const cleared = {
-        instagram_access_token: null,
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!session?.access_token) {
+        alert("로그인 세션이 없습니다. 다시 로그인해주세요.");
+        return;
+      }
+      const res = await fetch("/api/instagram/disconnect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ access_token: session.access_token }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "연동 해제 실패");
+      setProfile({
+        ...profile,
+        instagram_connected: false,
         instagram_user_id: null,
         instagram_token_expires_at: null,
         instagram_link_method: null,
-      };
-      const { error } = await supabase
-        .from("profiles")
-        .update(cleared)
-        .eq("id", user.id);
-      if (error) throw error;
-      setProfile({ ...profile, ...cleared });
+      });
     } catch (e: any) {
       alert(`연동 해제 실패: ${e.message}`);
     } finally {
@@ -1240,18 +1250,10 @@ export default function AdminPage() {
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
-                // 폴러가 기록하는 값(watch_state)과 인스타 연동 정보(토큰 등)는 이 폼에서 쓰지 않는다.
-                // 연동 정보는 OAuth 콜백(서버)과 연동 해제 버튼만 바꾼다.
-                /* eslint-disable @typescript-eslint/no-unused-vars */
-                const {
-                  watch_state,
-                  instagram_access_token,
-                  instagram_user_id,
-                  instagram_token_expires_at,
-                  instagram_link_method,
-                  ...editable
-                } = profile;
-                /* eslint-enable @typescript-eslint/no-unused-vars */
+                // 이 폼은 가게 설정 컬럼만 저장한다. 인스타 연동 정보와 감시 상태는 서버만 바꾼다.
+                const editable = Object.fromEntries(
+                  PROFILE_FORM_COLUMNS.map((c) => [c, profile[c]]),
+                );
                 await supabase
                   .from("profiles")
                   .update(editable)
@@ -1314,7 +1316,7 @@ export default function AdminPage() {
                   <li>연동은 언제든 아래 「연동 해제」로 끊을 수 있습니다.</li>
                 </ul>
 
-                {profile.instagram_access_token ? (
+                {profile.instagram_connected ? (
                   <div className="flex flex-col gap-1 text-green-600 font-bold">
                     <div className="flex items-center gap-2">
                       <CheckCircle size={18} />
@@ -1349,11 +1351,11 @@ export default function AdminPage() {
                     )}
                     {oauthLoading
                       ? "이동 중..."
-                      : profile.instagram_access_token
+                      : profile.instagram_connected
                         ? "다시 연동"
                         : "인스타그램 연동하기"}
                   </button>
-                  {profile.instagram_access_token && (
+                  {profile.instagram_connected && (
                     <button
                       type="button"
                       onClick={handleInstagramDisconnect}
