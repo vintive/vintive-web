@@ -649,6 +649,17 @@ export default function AdminPage() {
           >
             <LogOut size={14} /> 로그아웃
           </button>
+          <div className="flex flex-wrap justify-center gap-x-3 gap-y-1 pt-2 border-t border-slate-200 text-[10px] text-slate-400">
+            <a href="/privacy" className="hover:text-blue-600">
+              개인정보처리방침
+            </a>
+            <a href="/terms" className="hover:text-blue-600">
+              이용약관
+            </a>
+            <a href="/data-deletion" className="hover:text-blue-600">
+              데이터 삭제
+            </a>
+          </div>
         </div>
       </aside>
 

@@ -9,7 +9,7 @@ Meta App Review는 심사관이 사이트에 직접 로그인해 써 보고 권�
 - [x] 사이드바의 봇 상태·끄기/켜기 제거 (폴러가 대체, 레거시 봇 삭제됨)
 - [x] 가게 설정 > 인스타 연동에서 쿠키·확장 연동 안내와 버튼, 쿠키 방식 상태 표시 제거
 - [x] 연동 UX 정돈: 연동 안 됨 / 연동됨(@계정) / 다시 연동 / 연동 해제, 읽는 정보와 보내는 메시지 설명
-- [ ] 쓰지 않는 확장 프로그램(`extensions/vintive-ig-link`)과 API(`link-token`, `save-session`) 정리 여부 결정·실행
+- [x] 쓰지 않는 확장 프로그램(`extensions/vintive-ig-link`)과 API(`link-token`, `save-session`) 삭제: 제거 직전 `main`을 태그 `archive/cookie-link-extension`으로 보관, 연동 문서는 `docs/archive/`로 이동, README를 현재 구조에 맞게 갱신(이력·PR #3 소개는 "이전 방식의 문제 해결 사례"로 유지). DB 컬럼(`ig_link_jti`, `instagram_session`)은 데이터 보존을 위해 남김
 - [x] 개인정보처리방침(`/privacy`), 이용약관(`/terms`), 데이터 삭제 안내(`/data-deletion`) 페이지 추가 + 로그인 화면 링크. 운영 주체는 "이현우 (개인 개발자)"
 - [x] 연락처 이메일: 공개 문의 주소(`vintive.official@gmail.com`)를 기본값으로 넣음(`NEXT_PUBLIC_CONTACT_EMAIL`로 덮어쓸 수 있음). 법적 문구는 사용자가 검토한 뒤 심사 제출
 - [ ] Meta 앱 설정용 데이터 삭제 요청 URL, 인증 해제(Deauthorize) 콜백 엔드포인트
@@ -22,4 +22,4 @@ Meta App Review는 심사관이 사이트에 직접 로그인해 써 보고 권�
 - 2026-12-02 관리자 화면의 연동 영역을 공식 API 기준으로 다시 썼다. 연동 해제는 소유자 권한(RLS)으로 `profiles`의 토큰·계정 ID·만료일·방식 컬럼을 비운다(Meta 쪽 권한 철회는 인스타 설정에서 별도).
 - `admin/page.tsx`가 1,400줄 단일 파일이라 범위를 심사 필수 항목으로 한정한다.
 - 2026-12-02 운영 주체 결정: 사업자등록 전이므로 "이현우 (개인 개발자)"로 표기, 사업자를 낸 뒤 상호로 변경. 사업자는 예비창업패키지 신청 요건(사업자 없음) 때문에 당분간 내지 않기로 함 → Business Verification·Advanced Access는 그 이후로 미루고, 그동안은 개발 모드(Instagram 테스터 최대 50명)로 검증.
-- 확장 프로그램·`link-token`/`save-session` 삭제는 README가 크롬 확장과 일회용 토큰(jti) 개선을 포트폴리오로 소개하고 있어 보류. 코드를 지우지 않고 API를 기본 비활성화하는 방안을 사용자와 결정할 것.
+- 확장 프로그램·`link-token`/`save-session`은 비활성화 대신 삭제 + 보관 태그 + README 갱신으로 결정(사용자 승인). 낡은 코드가 플래그 뒤에서 방치되는 것을 피하고 포트폴리오 서사를 "스크래핑에서 공식 API로 전환"으로 정리.

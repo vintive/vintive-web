@@ -4,6 +4,15 @@ Newest entry on top. See `CLAUDE.md` for when to add an entry here vs. a ticket.
 
 ---
 
+## 2026-12-02 - 쿠키·크롬 확장 연동 코드 삭제, 태그로 보관하고 README 갱신
+
+공식 API(OAuth)와 폴러로 대체되어 쓰지 않는 크롬 확장(`extensions/vintive-ig-link`)과 연동 API(`link-token`, `save-session`)를 삭제함. 환경변수 플래그로 비활성화하는 대안도 검토했지만, 안 쓰는 코드가 플래그 뒤에서 낡아 가고 보안 점검 대상으로 남는다는 이유로 삭제를 택함.
+- 이력 보존: 삭제 직전 `main`을 태그 `archive/cookie-link-extension`으로 보관(코드 열람 가능), 연동 문서는 `docs/archive/`로 이동, PR #3·티켓·기록은 그대로 유지.
+- README(포트폴리오 소개)를 현재 구조에 맞게 다시 씀: 동작 흐름, 이전 방식 대비 비교표, 대표 문제 해결 사례(1회용 토큰, RLS·결제 API, 낙찰 동시성, 웹훅 대신 조회). 이전 방식의 jti 개선은 "이전 방식의 문제 해결 사례"로 유지.
+- DB 컬럼(`ig_link_jti`, `instagram_session`)은 데이터 손실 위험이 없도록 남김.
+
+---
+
 ## 2026-12-02 - Advanced Access 전에 UI를 먼저 정리하기로 결정
 
 App Review는 심사관이 직접 로그인해 써 보고 권한별 화면 녹화를 요구하는데, 관리자 화면에 쿠키·확장 연동과 봇 제어 같은 옛 UI가 남아 있고 개인정보처리방침·이용약관·데이터 삭제 안내 페이지가 없어 심사 전에 정리하기로 함. 범위는 심사 필수 항목(옛 방식 제거, 연동·해제 UX, 법적 페이지, 데이터 삭제 URL, 영문 캡션, 감시 상태 표시)으로 한정하고 디자인 개선은 따로 쌓음. Business Verification은 UI와 무관한 긴 선행 작업이라 병행 시작을 권장.
