@@ -10,6 +10,7 @@
 | 중지했다 켰더니 IP가 바뀜 | 탄력적 IP 없이 자동 할당 퍼블릭 IP 사용 | 이 서버는 아웃바운드 전용이라 영향 없음. SSH 주소만 새로 확인 |
 | 정지해 둔 봇 컨테이너가 `docker compose up -d`로 다시 켜질 위험 | 인자 없는 `up -d`는 compose에 정의된 모든 서비스를 만들고, `docker update --restart=no`로 바꾼 설정도 컨테이너가 다시 만들어지면 compose 정의(`restart: always`)로 덮어써짐 | 레거시 봇을 `profiles: ["legacy"]`로 분리해 기본 실행에서 제외하고, 필요할 때만 `--profile legacy`로 켠다(vintive-bot PR) |
 | 폴러 이미지가 2.3GB로 큼, 재빌드가 느림 | 폴러가 레거시 봇과 같은 Dockerfile(Playwright 이미지 + 한글 폰트)로 빌드돼 필요 없는 브라우저까지 포함 | 폴러 전용 `Dockerfile.poller`(Node만, 비루트 `node` 사용자)로 분리: 이미지 약 225MB, 서버 빌드 14초. 단 레거시 봇 이미지가 같은 베이스 레이어를 쓰고 있으면 디스크 사용량은 거의 줄지 않는다(레이어 공유). 시험은 임시 디렉터리에서 별도 태그로 빌드해 실행 중인 컨테이너를 건드리지 않고 하고, 더미 값으로 실행해 모듈 로딩만 확인 |
+| `docker rmi`로 큰 이미지를 지웠는데 디스크가 안 늘어남 | 이미지는 지워졌지만 빌드 캐시가 베이스 이미지 레이어(`/var/lib/docker/overlay2`)를 계속 붙잡고 있음. `docker system df`에는 작게 보임 | `docker builder prune -a -f`로 빌드 캐시까지 정리(약 2.4GB 회수, 다음 빌드가 처음부터라 느려질 뿐). 지우기 전에 컨테이너가 이미지를 쓰고 있지 않은지 확인(정지된 컨테이너도 이미지를 잡고 있어 먼저 `docker rm`) |
 | 서버 코드가 오래됨 | 서버가 옛 커밋을 가리킴 | `git pull` 후 `docker compose up -d --build <서비스>`. 서비스 하나만 지정하면 나머지는 그대로 |
 
 ## Meta (인스타그램 API)
