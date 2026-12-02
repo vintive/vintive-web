@@ -2,10 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { subscribeWebhooks } from "@/lib/instagram-graph";
 import {
-  exchangeCodeForShortLivedToken,
-  exchangeForLongLivedToken,
-  fetchInstagramMe,
-  getInstagramAppCredentials,
+  exchangeCodeForToken,
+  fetchAssignedInstagramAccounts,
+  getMetaAppCredentials,
   getOAuthRedirectUri,
   verifyOAuthState,
 } from "@/lib/instagram-oauth";
@@ -17,7 +16,7 @@ function adminRedirect(origin: string, query: Record<string, string>) {
 
 /**
  * GET /api/instagram/oauth/callback?code=&state=
- * Instagram OAuth 콜백 → 토큰 저장 → /admin 리다이렉트
+ * Unified Login 콜백 → 토큰·인스타 계정 저장 → /admin 리다이렉트
  */
 export async function GET(request: NextRequest) {
   const origin = request.nextUrl.origin;
@@ -41,37 +40,33 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const { appId, appSecret } = getInstagramAppCredentials();
+    const { appId, appSecret } = getMetaAppCredentials();
     const profileId = await verifyOAuthState(state);
     const redirectUri = getOAuthRedirectUri(origin);
 
-    // Instagram sometimes appends #_ to the code
-    const cleanCode = code.replace(/#_+$/, "");
-
-    const short = await exchangeCodeForShortLivedToken({
-      code: cleanCode,
+    const token = await exchangeCodeForToken({
+      code,
       redirectUri,
       appId,
       appSecret,
     });
 
-    const longLived = await exchangeForLongLivedToken({
-      shortLivedToken: short.access_token,
-      appSecret,
-    });
-
-    const me = await fetchInstagramMe(longLived.access_token);
-    if (me.account_type && me.account_type === "PERSONAL") {
+    const accounts = await fetchAssignedInstagramAccounts(token.access_token);
+    if (!accounts.length) {
       return adminRedirect(origin, {
         ig_oauth: "error",
-        msg: "professional_account_required",
+        msg: "no_instagram_account",
       });
     }
-    const igUserId = String(me.user_id || me.id || short.user_id);
-    const username = me.username || null;
-    const expiresAt = new Date(
-      Date.now() + (longLived.expires_in || 60 * 24 * 3600) * 1000,
-    ).toISOString();
+    if (accounts.length > 1) {
+      console.warn("[oauth/callback] 인스타 계정이 여러 개라 첫 번째를 사용", accounts.length);
+    }
+    const igUserId = accounts[0].id;
+    const username = accounts[0].username || null;
+    // 만료 없는 시스템 사용자 토큰이면 expires_in이 없다.
+    const expiresAt = token.expires_in
+      ? new Date(Date.now() + token.expires_in * 1000).toISOString()
+      : null;
 
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -83,7 +78,7 @@ export async function GET(request: NextRequest) {
     const supabase = createClient(supabaseUrl, serviceKey);
     const updatePayload: Record<string, unknown> = {
       instagram_user_id: igUserId,
-      instagram_access_token: longLived.access_token,
+      instagram_access_token: token.access_token,
       instagram_token_expires_at: expiresAt,
       instagram_link_method: "oauth",
     };
@@ -102,15 +97,11 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // 구독 실패해도 토큰 저장은 유지 (재연동/재시도로 복구 가능)
+    // 웹훅 구독은 폴링 방식에서는 필수가 아니라서 실패해도 연동은 성공으로 처리한다.
     try {
-      await subscribeWebhooks(igUserId, longLived.access_token);
+      await subscribeWebhooks(igUserId, token.access_token);
     } catch (e: any) {
       console.error("[oauth/callback] subscribeWebhooks", e);
-      return adminRedirect(origin, {
-        ig_oauth: "error",
-        msg: "webhook_subscribe_failed",
-      });
     }
 
     return adminRedirect(origin, { ig_oauth: "ok" });
