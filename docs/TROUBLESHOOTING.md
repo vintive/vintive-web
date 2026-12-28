@@ -49,6 +49,7 @@
 | `instagram_user_id`에 엉뚱한 숫자를 넣음 | 로그인 URL의 `client_id`(Meta 앱 ID)와 인스타 **계정 ID**를 혼동 | 계정 ID는 토큰 생성 화면의 계정 행 또는 `/me/assigned_instagram_accounts`로 확인 |
 | SQL Editor가 `update` 후 "Success. No rows returned" | 정상. 몇 행이 바뀌었는지는 표시하지 않음 | 반드시 `select`로 다시 확인 |
 | 재고 1인데 동시에 두 명이 낙찰될 수 있음 | 웹훅·폴러 처리는 병렬이라 "확인 후 insert"가 원자적이지 않음 | `award_winner` DB 함수(슬롯 행 잠금)와 `candidates.comment_id` 유니크(마이그레이션 005) |
+| 한 인스타 계정이 두 빈티브 계정에 연동되어 같은 댓글에 답장이 두 번 나갈 수 있음 | `profiles.instagram_user_id`에 유니크 제약이 없고 OAuth 콜백에 중복 검사도 없었음. 폴러가 프로필 단위로 댓글을 읽음 | 마이그레이션 011(부분 유니크 인덱스, **적용 전 중복 조회 필수**) + 콜백에서 다른 계정 연동 여부를 먼저 확인해 거부. 검사와 저장 사이의 경합은 DB 오류 `23505`로 같은 안내 처리 |
 | 비로그인으로 `profiles`·`orders` 조회 가능 | 결제 페이지가 anon 키로 직접 읽고 쓰느라 공개 정책이 열려 있었음 | 결제 페이지를 서버 API(`/api/pay/*`)로 이전, 마이그레이션 006으로 공개 정책 제거 후 소유자 기준 RLS. 비로그인 화면은 서버 API로 필요한 컬럼만 반환 |
 
 ## 코드 / 운영 습관

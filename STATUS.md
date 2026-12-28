@@ -7,8 +7,10 @@
 ## 지금 하는 일
 - 인스타 계정 1:1 연동 제한 — `tickets/2026-12-04-instagram-link-uniqueness.md`
   - 코드(OAuth 콜백 중복 거부, `docs/migrations/011_unique_instagram_user_id.sql`)와 타입체크는 끝남
-  - 남음: 중복 조회 실행 → `011` 적용 → 프리뷰에서 거부 확인 → `docs/TROUBLESHOOTING.md` 한 줄
-- 아직 커밋 안 된 것: 위 코드와 마이그레이션, `records/log.md`의 12/18 항목, 티켓 3개, `docs/` 신규 4개
+  - TROUBLESHOOTING 항목 추가 완료, 브랜치 푸시됨
+  - 남음(DB 작업, 사용자 몫): Supabase에서 중복 조회 실행 → `011` 적용 → 프리뷰에서 같은 인스타를 다른 계정에 연동 시도해 거부 확인
+  - 순서 주의: 중복 조회 결과가 0행이어야 `011` 인덱스가 만들어짐
+- 아직 커밋 안 된 것: `records/log.md`의 12/18 항목, 티켓 2개(멀티채널 관련), `docs/` 신규 4개
 
 ## 다음 후보 (우선순위 순)
 1. 유니크 제한 마무리 후 커밋·PR
