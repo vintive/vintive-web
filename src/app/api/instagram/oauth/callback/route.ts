@@ -10,6 +10,9 @@ import {
   verifyOAuthState,
 } from "@/lib/instagram-oauth";
 
+const ALREADY_LINKED_MESSAGE =
+  "이 인스타그램 계정은 이미 다른 빈티브 계정에 연동되어 있습니다. 기존 계정에서 연동을 해제한 뒤 다시 시도해 주세요.";
+
 function adminRedirect(origin: string, query: Record<string, string>) {
   const q = new URLSearchParams(query);
   return NextResponse.redirect(`${origin}/admin?${q.toString()}`);
@@ -77,6 +80,18 @@ export async function GET(request: NextRequest) {
     }
 
     const supabase = createClient(supabaseUrl, serviceKey);
+
+    // 한 인스타 계정은 하나의 빈티브 계정에만 연동한다. (자기 프로필의 재연동은 허용)
+    const { data: linkedElsewhere } = await supabase
+      .from("profiles")
+      .select("id")
+      .eq("instagram_user_id", igUserId)
+      .neq("id", profileId)
+      .limit(1);
+    if (linkedElsewhere && linkedElsewhere.length > 0) {
+      return adminRedirect(origin, { ig_oauth: "error", msg: ALREADY_LINKED_MESSAGE });
+    }
+
     const updatePayload: Record<string, unknown> = {
       instagram_user_id: igUserId,
       // 토큰은 암호화해서 저장한다(계정 ID를 AAD로 묶음)
@@ -93,6 +108,10 @@ export async function GET(request: NextRequest) {
 
     if (dbError) {
       console.error("[oauth/callback] db", dbError);
+      // 위의 검사와 저장 사이에 다른 계정이 먼저 연동한 경우(유니크 인덱스 위반)
+      if (dbError.code === "23505") {
+        return adminRedirect(origin, { ig_oauth: "error", msg: ALREADY_LINKED_MESSAGE });
+      }
       return adminRedirect(origin, {
         ig_oauth: "error",
         msg: "db_save_failed",

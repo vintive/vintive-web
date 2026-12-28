@@ -96,3 +96,17 @@ Tickets track work items. `records/log.md` tracks the things that don't fit a ti
 - Entry format: `## YYYY-MM-DD - short title` + 2-4 lines covering what happened, why, and what was decided.
 - Add an entry when a decision or issue surfaces mid-conversation - don't wait to be asked, and don't batch it for later.
 - Skip routine ticket work already covered by a ticket file - this is for things a ticket checklist doesn't capture.
+
+## Project-Specific: Session Continuity (STATUS.md)
+
+Context compaction and new sessions lose conversation detail; files don't. `STATUS.md` is the single "where are we now" page. Roles: `records/log.md` = why, `tickets/` = what and done-ness, `STATUS.md` = now, memory = stable facts.
+
+**At session start**, before the first non-trivial task, read in this order: `STATUS.md` → unchecked boxes in `tickets/` for the work in focus → the top ~5 entries of `records/log.md`. State in one line what you understood the current focus to be.
+
+**Update `STATUS.md`** (overwrite, don't append; keep it under ~40 lines) when:
+- a ticket box is checked or a ticket is finished
+- a branch is created, merged, or abandoned
+- a decision is made or becomes open (also add the `log.md` entry)
+- the user signals the end of work ("끝", "완료", "다 됐어") or switches topics
+
+Rules: no secrets, customer names, or account values (the repo is public). If `STATUS.md` contradicts the tickets or `git status`, trust the latter and fix `STATUS.md`. Don't copy log entries into it - link or name them.
