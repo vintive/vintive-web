@@ -4,6 +4,15 @@ Newest entry on top. See `CLAUDE.md` for when to add an entry here vs. a ticket.
 
 ---
 
+## 2026-12-18 - 인스타 신규 AI 도구(Meta Muse) 조사: 지금은 빈티브에 연동 불가
+
+"인스타 공식 AI 도구"로 Meta의 AI 에이전트 Muse(뮤즈)를 조사함. 2차 기사 기반이라 Meta 공식 문서 재확인이 필요함.
+- 내용: 인스타 DM 안의 소비자용 에이전트(11/24~, 미국·캐나다·멕시코·일본·싱가포르)와 소상공인용 "Muse for Small Business"(9월, 무료 제한 / 월 $20·$100). Meta가 Muse API·Business Agent를 개발자와 기업에 열겠다고 했으나 방식·시점은 미공개.
+- 판단: 개발자용 API가 없어 지금 연동 불가, 한국 제공 여부도 미확인. 빈티브의 가격 신호("저요3.4") 주문 파싱과는 용도가 달라 코드 변경 없음. Graph API 심사·연동은 Muse와 무관하게 그대로 필요.
+- 후속: Muse API가 공개되면 애매한 댓글·DM 주문 해석, 문의 DM 자동 응대에 쓸 수 있을지 재검토. Meta developers 블로그·changelog 확인.
+
+---
+
 ## 2026-12-02 - profiles 컬럼 권한 제한: 브라우저가 토큰 컬럼을 읽지 못하게
 
 토큰을 암호화했지만 관리자 화면이 `profiles`를 `select *`로 읽어 암호화된 토큰까지 브라우저로 받고, 폼 저장도 프로필 전체를 다시 쓰고 있어 방어를 한 겹 더 두기로 함.
@@ -11,7 +20,7 @@ Newest entry on top. See `CLAUDE.md` for when to add an entry here vs. a ticket.
 - 순서: `009`(파생 컬럼 추가) → 웹 배포 → `010`(권한 제한). 서버 코드(service role)는 영향 없음. `profiles`에 컬럼을 추가하면 GRANT 목록도 갱신해야 함.
 - 결과: 마이그레이션 `009`·`010` 적용 후 `has_column_privilege`로 토큰·세션 컬럼은 읽기·수정 불가, 가게 설정 컬럼은 가능함을 확인. 프로덕션 화면과 서비스 키 경로(폴러, 배치 ingest, 결제 API) 정상, 비로그인 조회는 401.
 - 티켓: `tickets/2026-12-02-profile-column-privileges.md`
-
+    
 ---
 
 ## 2026-12-02 - 인스타 액세스 토큰을 암호화해서 저장

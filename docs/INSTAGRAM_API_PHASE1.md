@@ -82,6 +82,8 @@ Vercel에도 동일 키 추가 후 Redeploy.
 
 ## F. 다음 단계 (아직 안 함)
 
+> 상세 계획·조사 근거·작업 목록: **`docs/INSTAGRAM_API_PHASE2.md`**, `tickets/2026-08-30-instagram-official-api-phase2.md`
+
 2. Webhook 엔드포인트 + `live_comments` 구독  
 3. 주문 감지 → 기존 `auctionService` 연결  
 4. Private Reply DM  
